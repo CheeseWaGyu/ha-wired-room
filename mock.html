@@ -11,7 +11,7 @@
 .vr-btn.on{background:linear-gradient(180deg,#e58bb1,#c95d8d);border-color:#9c3a68;color:#fff7fa}
 .vr-btn:active{transform:scale(.96)}
 .vr-room{position:relative;aspect-ratio:4/3;overflow:hidden;touch-action:none;background:#4a3a5e}
-.vr-scene{position:absolute;inset:-12px;transition:transform .4s ease-out;transform:translate(calc(var(--px,0)*-7px),calc(var(--py,0)*-5px))}
+.vr-scene{position:absolute;inset:0}
 .vr-ceil{position:absolute;inset:0;clip-path:polygon(0 0,100% 0,85% 9%,15% 9%);background:linear-gradient(180deg,#8d7a9e,#a58fb0)}
 .vr-wall-l{position:absolute;inset:0;clip-path:polygon(0 0,15% 9%,15% 67%,0 100%);background:linear-gradient(90deg,#9a7f9e,#c4a7bc 70%,#b393ac)}
 .vr-wall-r{position:absolute;inset:0;clip-path:polygon(100% 0,85% 9%,85% 67%,100% 100%);background:linear-gradient(270deg,#8d7296,#b99cb2 70%,#a98aa8)}
@@ -42,7 +42,7 @@
 .vr-room.night .vr-garland{opacity:1;filter:drop-shadow(0 0 5px rgba(255,210,150,.9))}
 .vr-room.night .vr-shaft{background:linear-gradient(180deg,rgba(170,200,255,.8),rgba(170,200,255,0) 85%)}
 .vr-ambient{position:absolute;inset:0;pointer-events:none;mix-blend-mode:screen;z-index:1}
-.vr-objs{position:absolute;inset:0;z-index:2;transition:transform .4s ease-out;transform:translate(calc(var(--px,0)*8px),calc(var(--py,0)*6px))}
+.vr-objs{position:absolute;inset:0;z-index:2}
 .vr-obj{position:absolute;transform:translate(-50%,-50%);cursor:pointer;-webkit-tap-highlight-color:transparent}
 .vr-room.play .vr-obj{transition:left .2s,top .2s}
 .vr-obj canvas{display:block;width:100%;height:auto;aspect-ratio:1;image-rendering:pixelated;position:relative;z-index:1;filter:drop-shadow(3px 5px 3px rgba(58,32,72,.45))}
@@ -59,7 +59,7 @@
  background:rgba(255,250,248,.95);border:1.5px dashed #c98aa8;border-radius:999px;padding:1px 8px;
  font-size:11px;font-weight:700;color:#6b4258;pointer-events:none;box-shadow:0 2px 5px rgba(58,32,72,.3);font-family:ui-monospace,monospace}
 .vr-label small{font-weight:600;color:#a06a8c;margin-left:4px}
-@keyframes vr-glitch{0%{transform:translate(-50%,-50%)}20%{transform:translate(calc(-50% + 3px),-50%) skewX(4deg);filter:hue-rotate(90deg)}40%{transform:translate(calc(-50% - 3px),calc(-50% + 1px))}60%{transform:translate(-50%,-50%) skewX(-3deg);filter:hue-rotate(-60deg)}100%{transform:translate(-50%,-50%)}}
+@keyframes vr-glitch{0%{filter:none}30%{filter:hue-rotate(90deg) saturate(1.6)}60%{filter:hue-rotate(-60deg)}100%{filter:none}}
 .vr-obj.glitch{animation:vr-glitch .45s steps(2) 1}
 @keyframes vr-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
 .vr-obj[data-type="binary"] canvas{animation:vr-float 3s ease-in-out infinite}

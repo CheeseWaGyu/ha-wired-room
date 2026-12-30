@@ -18,6 +18,11 @@ MAX_ALLOWLIST = 200
 MAX_OBJECTS = 100
 MAX_LABEL = 20
 VARIANTS = {"", "star", "moon", "candy", "sleep", "fan"}
+# オブジェクトの見た目（ドメインと独立に選べる。"" は自動）
+ART_KINDS = {"", "star", "moon", "cover", "media", "sensor", "binary",
+             "vacuum", "candy", "sleep", "lock", "fan"}
+# 操作サービスが無いドメイン（mode は read 固定）
+READ_ONLY_DOMAINS = {"sensor", "binary_sensor"}
 
 
 class PolicyError(Exception):
@@ -157,6 +162,8 @@ def validate_allowlist(entries):
             raise PolicyError("confirm must be a boolean")
         if domain == "lock":
             confirm = True
+        if domain in READ_ONLY_DOMAINS:
+            mode = "read"
         out.append({"entity_id": entity_id, "mode": mode, "confirm": confirm})
     return out
 
@@ -188,6 +195,9 @@ def validate_objects(objects, allowlist_ids):
         variant = o.get("variant", "")
         if variant not in VARIANTS:
             raise PolicyError(f"invalid variant: {variant!r}")
+        art = o.get("art", "")
+        if art not in ART_KINDS:
+            raise PolicyError(f"invalid art: {art!r}")
         out.append({
             "entity_id": entity_id,
             "x": round(float(x), 1),
@@ -196,6 +206,7 @@ def validate_objects(objects, allowlist_ids):
             "skin": skin,
             "label": label,
             "variant": variant,
+            "art": art,
         })
     return out
 

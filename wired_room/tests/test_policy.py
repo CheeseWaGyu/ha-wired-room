@@ -17,6 +17,24 @@ class FakeHeaders(dict):
 
 
 class TestAllowlist(unittest.TestCase):
+    def test_sensor_mode_forced_read(self):
+        entries = policy.validate_allowlist(
+            [{"entity_id": "sensor.temp", "mode": "control"},
+             {"entity_id": "binary_sensor.presence", "mode": "control"}])
+        self.assertEqual([e["mode"] for e in entries], ["read", "read"])
+
+    def test_object_art_validated(self):
+        objs = policy.validate_objects(
+            [{"entity_id": "sensor.temp", "x": 50, "y": 50, "scale": 16,
+              "art": "binary"}],
+            {"sensor.temp"})
+        self.assertEqual(objs[0]["art"], "binary")
+        with self.assertRaises(policy.PolicyError):
+            policy.validate_objects(
+                [{"entity_id": "sensor.temp", "x": 50, "y": 50,
+                  "scale": 16, "art": "dragon"}],
+                {"sensor.temp"})
+
     def test_lock_confirm_forced(self):
         entries = policy.validate_allowlist(
             [{"entity_id": "lock.front_door", "mode": "control", "confirm": False}])

@@ -98,6 +98,7 @@ function objectOf(eid) {
   return null;
 }
 function kindOf(entity, obj) {
+  if (obj && obj.art) return obj.art;
   var d = entity.domain, v = (obj && obj.variant) || '';
   if (d === 'light') return v === 'moon' ? 'moon' : 'star';
   if (d === 'cover') return 'cover';
@@ -262,8 +263,6 @@ function renderRoom() {
   room.className = 'vr-room ' + (prefs.mode === 'play' ? 'play' : 'edit')
     + (prefs.night ? ' night' : '') + (prefs.showLabels ? '' : ' nolabels');
   if (prefs.mode === 'edit') {
-    room.style.setProperty('--px', 0);
-    room.style.setProperty('--py', 0);
   }
   var html = SCENE;
   var coverObj = null;
@@ -332,7 +331,8 @@ function detailHTML() {
   var obj = eid && objectOf(eid), ent = eid && D.entities[eid];
   if (!obj || !ent) return '<div class="vr-panel"><p>' + t('pick') + '</p></div>';
   var entry = entryOf(eid) || { mode: 'read', confirm: false };
-  var ro = entry.mode !== 'control';
+  var ro = entry.mode !== 'control'
+    || ent.domain === 'sensor' || ent.domain === 'binary_sensor';
   var dis = ro ? ' disabled' : '';
   var v = viewOf(ent), d = ent.domain, a = ent.attributes || {};
   var h = '<div class="vr-panel"><h4>' + esc(dispLabel(obj, ent))
@@ -360,11 +360,9 @@ function detailHTML() {
         + '<input type="range" min="0" max="100" value="' + v.volume
         + '" data-range="volume"' + dis + '><span data-val>' + v.volume + '</span></div>';
     } else if (d === 'sensor') {
-      h += '<p>' + t('currentValue') + ': <b>' + esc(v.value) + '</b> ('
-        + t('readOnly') + ')</p>';
+      h += '<p>' + t('currentValue') + ': <b>' + esc(v.value) + '</b></p>';
     } else if (d === 'binary_sensor') {
-      h += '<p>' + (v.on ? t('presenceYes') : t('presenceNo')) + ' ('
-        + t('readOnly') + ')</p>';
+      h += '<p>' + (v.on ? t('presenceYes') : t('presenceNo')) + '</p>';
     } else if (d === 'vacuum') {
       h += '<div class="vr-row"><button class="vr-btn' + (v.cleaning ? ' on' : '')
         + '" data-act="toggle"' + dis + '>'
@@ -412,16 +410,34 @@ function detailHTML() {
         + '</button></div>';
     }
   } else {
-    var hasVariant = (d === 'light' || d === 'switch' || d === 'input_boolean'
-      || d === 'script' || d === 'button');
+    var artNames = prefs.lang === 'ja'
+      ? [['', '自動'], ['star', '星ランプ'], ['moon', '月ランプ'],
+         ['cover', 'カーテン'], ['media', 'ブラウン管テレビ'],
+         ['sensor', 'ドーム'], ['binary', '幽霊さん'], ['vacuum', 'まるロボ'],
+         ['candy', 'キャンディ'], ['sleep', 'おやすみ'], ['lock', 'ドア'],
+         ['fan', '扇風機']]
+      : [['', 'Auto'], ['star', 'Star lamp'], ['moon', 'Moon lamp'],
+         ['cover', 'Curtain'], ['media', 'CRT TV'], ['sensor', 'Dome'],
+         ['binary', 'Ghostie'], ['vacuum', 'Maru robot'], ['candy', 'Candy'],
+         ['sleep', 'Goodnight'], ['lock', 'Door'], ['fan', 'Fan']];
+    var artOpts = artNames.map(function (pair) {
+      return '<option value="' + pair[0] + '"'
+        + ((obj.art || '') === pair[0] ? ' selected' : '') + '>'
+        + pair[1] + '</option>';
+    }).join('');
+    var swatches = SKINS.map(function (sk, i) {
+      return '<button class="vr-btn small' + (obj.skin === i ? ' on' : '')
+        + '" data-skin="' + i + '" title="' + t('color') + ' ' + (i + 1)
+        + '" style="background:' + sk.main + ';min-width:30px">&nbsp;</button>';
+    }).join('');
     h += '<div class="vr-row"><span>' + t('size') + '</span>'
       + '<input type="range" min="9" max="32" value="' + obj.scale
       + '" data-range="scale"><span data-val>' + obj.scale + '</span></div>'
+      + '<div class="vr-row"><span>' + (prefs.lang === 'ja' ? '見た目' : 'Look')
+      + '</span><select data-art>' + artOpts + '</select>' + swatches + '</div>'
       + '<div class="vr-row"><span>' + t('name') + '</span>'
       + '<input type="text" value="' + esc(obj.label) + '" placeholder="'
       + esc(ent.name) + '" data-label maxlength="20">'
-      + '<button class="vr-btn" data-act="skin">' + t('color') + '</button>'
-      + (hasVariant ? '<button class="vr-btn" data-act="variant">' + t('variant') + '</button>' : '')
       + '<button class="vr-btn" data-act="remove">' + t('remove') + '</button></div>'
       + '<p>' + t('dragHint') + '</p>';
   }
@@ -455,8 +471,13 @@ function adminHTML() {
     var ent = D.entities[e.entity_id];
     return '<div class="vr-cat-row"><div class="grow">' + esc(ent ? ent.name : e.entity_id)
       + '<small>' + esc(e.entity_id) + '</small></div>'
-      + '<button class="vr-btn small" data-allow-mode="' + esc(e.entity_id) + '">'
-      + (e.mode === 'control' ? t('modeControl') : t('modeRead')) + '</button>'
+      + '<button class="vr-btn small" data-allow-mode="' + esc(e.entity_id) + '"'
+      + ((ent && (ent.domain === 'sensor' || ent.domain === 'binary_sensor'))
+        ? ' disabled title="' + (prefs.lang === 'ja'
+            ? 'センサーは操作サービスが無いため読み取りのみ'
+            : 'Sensors have no control service') + '"' : '')
+      + '>' + (e.mode === 'control' ? t('modeControl') : t('modeRead'))
+      + '</button>'
       + '<button class="vr-btn small' + (e.confirm ? ' on' : '') + '" data-allow-confirm="'
       + esc(e.entity_id) + '"' + (ent && ent.domain === 'lock' ? ' disabled' : '') + '>'
       + (e.confirm ? t('confirmLabel') : t('confirmOff')) + '</button>'
@@ -476,16 +497,27 @@ function adminHTML() {
       + '<div class="vr-row"><button class="vr-btn" data-catalog-retry>'
       + (prefs.lang === 'ja' ? 'もう一度取得' : 'Retry') + '</button></div>';
   } else {
-    var q = catalogQuery.toLowerCase();
-    var rows = catalog.filter(function (c) {
+    var q = catalogQuery.trim().toLowerCase();
+    if (!q) {
+      h += '<p>' + (prefs.lang === 'ja'
+        ? '検索すると候補が出ます（全' + catalog.length + '件）'
+        : 'Type to search (' + catalog.length + ' entities)') + '</p>';
+    }
+    var matched = !q ? [] : catalog.filter(function (c) {
       if (entryOf(c.entity_id)) return false;
-      return !q || c.entity_id.toLowerCase().indexOf(q) >= 0
+      return c.entity_id.toLowerCase().indexOf(q) >= 0
         || (c.name || '').toLowerCase().indexOf(q) >= 0;
-    }).slice(0, 80);
-    if (!rows.length) {
+    });
+    var rows = matched.slice(0, 30);
+    if (q && !rows.length) {
       h += '<p>' + (prefs.lang === 'ja'
         ? '一致するエンティティがありません（全' + catalog.length + '件）'
         : 'No matching entities (' + catalog.length + ' total)') + '</p>';
+    } else if (matched.length > rows.length) {
+      h += '<p>' + (prefs.lang === 'ja'
+        ? matched.length + '件中 ' + rows.length + '件を表示。絞り込んでください'
+        : 'Showing ' + rows.length + ' of ' + matched.length + ' — refine the search')
+        + '</p>';
     }
     h += '<div class="vr-catalog">' + rows.map(function (c) {
       var blocked = !c.allowed_domain;
@@ -600,7 +632,7 @@ function defaultObject(eid) {
     entity_id: eid,
     x: 18 + (n % 5) * 16,
     y: Math.min(85, 32 + Math.floor(n / 5) * 20),
-    scale: scale, skin: n % SKINS.length, label: '', variant: ''
+    scale: scale, skin: n % SKINS.length, label: '', variant: '', art: ''
   };
 }
 
@@ -680,18 +712,37 @@ function bindPanels() {
       }));
     });
   });
+  var artSel = root.querySelector('[data-art]');
+  if (artSel) artSel.addEventListener('change', function () {
+    var obj = prefs.selected && objectOf(prefs.selected);
+    if (!obj) return;
+    obj.art = artSel.value;
+    saveObjects(); renderRoom();
+  });
+  root.querySelectorAll('[data-skin]').forEach(function (el) {
+    el.addEventListener('click', function () {
+      var obj = prefs.selected && objectOf(prefs.selected);
+      if (!obj) return;
+      obj.skin = Number(el.getAttribute('data-skin'));
+      saveObjects(); renderRoom(); renderPanels();
+    });
+  });
   var retry = root.querySelector('[data-catalog-retry]');
   if (retry) retry.addEventListener('click', function () {
     catalog = null; catalogError = ''; renderPanels();
   });
   var search = root.querySelector('#vr-search');
   if (search) {
+    var searchTimer = null;
     search.addEventListener('input', function () {
       catalogQuery = search.value;
-      var pos = search.selectionStart;
-      renderPanels();
-      var again = document.getElementById('vr-search');
-      if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (e) {} }
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(function () {
+        var pos = search.selectionStart;
+        renderPanels();
+        var again = document.getElementById('vr-search');
+        if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (e) {} }
+      }, 180);
     });
   }
   root.querySelectorAll('[data-range]').forEach(function (el) {
@@ -852,17 +903,7 @@ function poll() {
   }).catch(function () { /* 次回ポーリングで回復を試みる */ });
 }
 
-var roomEl = document.getElementById('vr-room');
-roomEl.addEventListener('pointermove', function (ev) {
-  if (prefs.mode !== 'play') return;
-  var r = roomEl.getBoundingClientRect();
-  roomEl.style.setProperty('--px', ((ev.clientX - r.left) / r.width - 0.5).toFixed(3));
-  roomEl.style.setProperty('--py', ((ev.clientY - r.top) / r.height - 0.5).toFixed(3));
-});
-roomEl.addEventListener('pointerleave', function () {
-  roomEl.style.setProperty('--px', 0);
-  roomEl.style.setProperty('--py', 0);
-});
+/* 視差で画面を揺らす演出は酔いのため廃止（2026-12-30） */
 
 api('api/space').then(function (space) {
   adoptSpace(space, false);
