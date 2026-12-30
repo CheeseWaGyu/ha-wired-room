@@ -10,6 +10,7 @@ SUPERVISOR_TOKEN が無い場合（ローカル開発）は、メモリ内状態
 """
 import copy
 import json
+import math
 import os
 import threading
 import urllib.error
@@ -27,6 +28,25 @@ ATTR_WHITELIST = {
     "min", "max", "step", "options",
     "battery_level",
 }
+NUMERIC_ATTRIBUTES = {
+    "brightness", "color_temp_kelvin", "current_position",
+    "current_tilt_position", "volume_level", "current_temperature",
+    "temperature", "min_temp", "max_temp", "target_temp_step",
+    "percentage", "percentage_step", "min", "max", "step",
+    "battery_level",
+}
+
+
+def _numeric_attribute(value):
+    if isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not math.isfinite(number):
+        return None
+    return int(number) if number.is_integer() else number
 
 
 class HAError(Exception):
@@ -36,13 +56,23 @@ class HAError(Exception):
 def filter_entity(entity):
     attrs = entity.get("attributes") or {}
     entity_id = entity.get("entity_id", "")
+    filtered_attrs = {}
+    for key in ATTR_WHITELIST:
+        if key not in attrs:
+            continue
+        value = attrs[key]
+        if key in NUMERIC_ATTRIBUTES:
+            value = _numeric_attribute(value)
+            if value is None:
+                continue
+        filtered_attrs[key] = value
     return {
         "entity_id": entity_id,
         "state": entity.get("state", "unknown"),
         "name": attrs.get("friendly_name") or entity_id,
         "domain": entity_id.split(".", 1)[0] if "." in entity_id else "",
         "device_class": attrs.get("device_class"),
-        "attributes": {k: attrs[k] for k in ATTR_WHITELIST if k in attrs},
+        "attributes": filtered_attrs,
     }
 
 

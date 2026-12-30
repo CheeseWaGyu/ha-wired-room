@@ -46,6 +46,22 @@ class ApiTest(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read() or b"{}")
 
+    def test_numeric_entity_attributes_are_validated(self):
+        entity = ha_mod.filter_entity({
+            "entity_id": "climate.room",
+            "state": "heat",
+            "attributes": {
+                "min_temp": '"><img src=x onerror=alert(1)>',
+                "max_temp": "30",
+                "target_temp_step": float("inf"),
+                "temperature": 21.5,
+            },
+        })
+        self.assertEqual(entity["attributes"], {
+            "max_temp": 30,
+            "temperature": 21.5,
+        })
+
     def test_01_me_and_empty_space(self):
         status, me = self.call("GET", "/api/me")
         self.assertEqual(status, 200)
