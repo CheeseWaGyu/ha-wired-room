@@ -487,6 +487,12 @@ function adminHTML() {
   h += '<h4 style="margin-top:10px">' + t('catalog') + '</h4>'
     + '<div class="vr-row"><input class="vr-search" id="vr-search" type="text" placeholder="'
     + t('searchPh') + '" value="' + esc(catalogQuery) + '"></div>';
+  h += '<div id="vr-catalog-list">' + catalogListHTML() + '</div>';
+  return h + '<p>' + t('adminNote') + '</p></div>';
+}
+
+function catalogListHTML() {
+  var h = '';
   if (catalog === null) {
     h += '<p>…</p>';
     fetchCatalog();
@@ -529,7 +535,22 @@ function adminHTML() {
         + (blocked ? ' disabled' : '') + '>' + t('add') + '</button></div>';
     }).join('') + '</div>';
   }
-  return h + '<p>' + t('adminNote') + '</p></div>';
+  return h;
+}
+
+function refreshCatalogList() {
+  var el = document.getElementById('vr-catalog-list');
+  if (!el) return;
+  el.innerHTML = catalogListHTML();
+  bindCatalogList(el);
+}
+
+function bindCatalogList(root) {
+  bindCatalogList(root);
+  var retry = root.querySelector('[data-catalog-retry]');
+  if (retry) retry.addEventListener('click', function () {
+    catalog = null; catalogError = ''; refreshCatalogList();
+  });
 }
 
 var catalogFetching = false;
@@ -727,22 +748,26 @@ function bindPanels() {
       saveObjects(); renderRoom(); renderPanels();
     });
   });
-  var retry = root.querySelector('[data-catalog-retry]');
-  if (retry) retry.addEventListener('click', function () {
-    catalog = null; catalogError = ''; renderPanels();
-  });
   var search = root.querySelector('#vr-search');
   if (search) {
     var searchTimer = null;
-    search.addEventListener('input', function () {
-      catalogQuery = search.value;
+    var composing = false;
+    function scheduleCatalogRefresh() {
       clearTimeout(searchTimer);
-      searchTimer = setTimeout(function () {
-        var pos = search.selectionStart;
-        renderPanels();
-        var again = document.getElementById('vr-search');
-        if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (e) {} }
-      }, 180);
+      searchTimer = setTimeout(refreshCatalogList, 180);
+    }
+    search.addEventListener('compositionstart', function () {
+      composing = true;
+    });
+    search.addEventListener('compositionend', function () {
+      composing = false;
+      catalogQuery = search.value;
+      scheduleCatalogRefresh();
+    });
+    search.addEventListener('input', function (ev) {
+      catalogQuery = search.value;
+      if (composing || ev.isComposing) return; // IME変換中は確定させない
+      scheduleCatalogRefresh();
     });
   }
   root.querySelectorAll('[data-range]').forEach(function (el) {
