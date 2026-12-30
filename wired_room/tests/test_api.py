@@ -72,6 +72,14 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(space["allowlist"], [])  # デフォルトは何も露出しない
         self.assertEqual(space["entities"], {})
 
+    def test_01b_catalog_is_slim(self):
+        status, data = self.call("GET", "/api/catalog")
+        self.assertEqual(status, 200)
+        self.assertTrue(data["entities"])
+        for item in data["entities"]:
+            self.assertNotIn("attributes", item)
+            self.assertIn("allowed_domain", item)
+
     def test_02_regular_user_cannot_change_allowlist_or_catalog(self):
         status, _ = self.call("PUT", "/api/allowlist",
                               {"entries": [{"entity_id": "light.star_lamp"}]},

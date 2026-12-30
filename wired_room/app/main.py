@@ -169,12 +169,20 @@ def make_handler(app):
                 try:
                     states = app.ha.get_states()
                 except ha_mod.HAError as e:
+                    log.warning("catalog: HA states failed: %s", e)
                     return self._error(502, str(e))
                 catalog = []
                 for e in states:
                     item = ha_mod.filter_entity(e)
-                    item["allowed_domain"] = item["domain"] in policy.ALLOWED_DOMAINS
-                    catalog.append(item)
+                    # カタログは選択用なので属性は渡さない（軽量化）
+                    catalog.append({
+                        "entity_id": item["entity_id"],
+                        "name": item["name"],
+                        "domain": item["domain"],
+                        "state": item["state"],
+                        "allowed_domain":
+                            item["domain"] in policy.ALLOWED_DOMAINS,
+                    })
                 catalog.sort(key=lambda x: x["entity_id"])
                 return self._send_json(200, {"entities": catalog})
             if path == "/api/space":

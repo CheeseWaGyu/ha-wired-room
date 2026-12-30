@@ -64,6 +64,7 @@ function esc(s) {
 
 var D = { allowlist: [], objects: [], entities: {}, me: null };
 var catalog = null;
+var catalogError = '';
 var catalogQuery = '';
 var lastGlitch = null;
 var dragging = false;
@@ -468,6 +469,12 @@ function adminHTML() {
   if (catalog === null) {
     h += '<p>…</p>';
     fetchCatalog();
+  } else if (catalogError) {
+    h += '<p>' + (prefs.lang === 'ja'
+      ? 'エンティティ一覧を取得できませんでした: '
+      : 'Could not load the entity list: ') + esc(catalogError) + '</p>'
+      + '<div class="vr-row"><button class="vr-btn" data-catalog-retry>'
+      + (prefs.lang === 'ja' ? 'もう一度取得' : 'Retry') + '</button></div>';
   } else {
     var q = catalogQuery.toLowerCase();
     var rows = catalog.filter(function (c) {
@@ -475,6 +482,11 @@ function adminHTML() {
       return !q || c.entity_id.toLowerCase().indexOf(q) >= 0
         || (c.name || '').toLowerCase().indexOf(q) >= 0;
     }).slice(0, 80);
+    if (!rows.length) {
+      h += '<p>' + (prefs.lang === 'ja'
+        ? '一致するエンティティがありません（全' + catalog.length + '件）'
+        : 'No matching entities (' + catalog.length + ' total)') + '</p>';
+    }
     h += '<div class="vr-catalog">' + rows.map(function (c) {
       var blocked = !c.allowed_domain;
       return '<div class="vr-cat-row' + (blocked ? ' blocked' : '') + '">'
@@ -494,11 +506,14 @@ function fetchCatalog() {
   catalogFetching = true;
   api('api/catalog').then(function (data) {
     catalog = data.entities || [];
+    catalogError = '';
     catalogFetching = false;
     renderPanels();
-  }).catch(function () {
+  }).catch(function (err) {
     catalog = [];
+    catalogError = String(err && err.message || err);
     catalogFetching = false;
+    renderPanels();
   });
 }
 
@@ -664,6 +679,10 @@ function bindPanels() {
           ? { entity_id: eid, mode: e.mode, confirm: !e.confirm } : e;
       }));
     });
+  });
+  var retry = root.querySelector('[data-catalog-retry]');
+  if (retry) retry.addEventListener('click', function () {
+    catalog = null; catalogError = ''; renderPanels();
   });
   var search = root.querySelector('#vr-search');
   if (search) {
