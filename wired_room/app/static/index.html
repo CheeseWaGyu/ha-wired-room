@@ -161,6 +161,35 @@ details.vr-panel[open]>summary::after{content:' ▾'}
 .vr-obj.is-off canvas{filter:saturate(.22) brightness(.7) contrast(.95)}
 .vr-obj.is-unavailable{opacity:.45}
 .vr-obj.is-unavailable canvas{filter:grayscale(1)}
+.dc-window{left:33%;top:11%;width:17%;height:37%;border:4px solid #6e557e;border-radius:6px;overflow:hidden;box-shadow:4px 6px 10px rgba(58,32,72,.5),inset 0 0 0 2px rgba(255,250,248,.5);background:linear-gradient(180deg,#f7b267 0%,#e58bb1 55%,#8a6aae 100%)}
+.dc-window::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:3px;background:#6e557e;transform:translateX(-50%)}
+.dc-window::after{content:"";position:absolute;left:0;right:0;top:52%;height:3px;background:#6e557e}
+.dc-win-sun{position:absolute;left:18%;top:16%;width:26%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#fff3d6,#ffd98a 70%);box-shadow:0 0 18px 6px rgba(255,205,130,.75)}
+.dc-win-city{position:absolute;left:0;right:0;bottom:0;height:34%;background:linear-gradient(90deg,#4a3a63 0 18%,transparent 18% 24%,#3e3158 24% 46%,transparent 46% 52%,#4a3a63 52% 74%,transparent 74% 80%,#372a4e 80% 100%);opacity:.85}
+.dc-win-city::after{content:"";position:absolute;inset:18% 4% 8% 4%;background:radial-gradient(rgba(255,230,170,.95) 1.2px,transparent 1.6px);background-size:11px 9px}
+.dc-cat{position:absolute;right:7%;bottom:2%;width:34%;height:30%}
+.dc-cat-body{position:absolute;left:18%;bottom:0;width:62%;height:62%;border-radius:48% 52% 42% 42%;background:#2e2438}
+.dc-cat-head{position:absolute;left:26%;top:0;width:48%;aspect-ratio:1;border-radius:50%;background:#2e2438}
+.dc-cat-head::before,.dc-cat-head::after{content:"";position:absolute;top:-22%;width:34%;aspect-ratio:1;background:#2e2438;clip-path:polygon(50% 0,100% 100%,0 100%)}
+.dc-cat-head::before{left:2%;transform:rotate(-12deg)}
+.dc-cat-head::after{right:2%;transform:rotate(12deg)}
+.dc-cat-tail{position:absolute;left:-6%;bottom:2%;width:44%;height:52%;border:5px solid #2e2438;border-top-color:transparent;border-right-color:transparent;border-radius:50%;transform:rotate(24deg)}
+.dc-sill{position:absolute;left:-4%;right:-4%;bottom:-4%;height:5%;background:#7a5f8c;border-radius:3px;box-shadow:0 3px 5px rgba(58,32,72,.45)}
+.vr-room.theme-midnight .dc-window{background:radial-gradient(rgba(255,255,255,.9) 1px,transparent 1.5px),linear-gradient(180deg,#141236,#2e2a63 60%,#4a3a72);background-size:17px 13px,auto}
+.vr-room.theme-midnight .dc-win-sun{left:60%;top:10%;width:20%;background:radial-gradient(circle at 38% 36%,#fffbe8,#e8e0bc 72%);box-shadow:0 0 14px 4px rgba(240,235,200,.55)}
+.vr-room.theme-rain .dc-window{background:repeating-linear-gradient(105deg,rgba(220,240,255,.35) 0 1.5px,transparent 1.5px 9px),linear-gradient(180deg,#8fb6c9,#b8cfd4 55%,#7fa3a8)}
+.vr-room.theme-rain .dc-win-sun{left:62%;top:8%;width:22%;opacity:.55;box-shadow:0 0 12px 8px rgba(255,240,200,.5)}
+.vr-room.theme-sunday .dc-window{background:linear-gradient(180deg,#a8d8f0,#d8ecf4 55%,#f2e4bc)}
+.vr-room.theme-sunday .dc-win-sun{left:14%;top:10%;background:radial-gradient(circle,#fffbe8,#ffe9a8 70%);box-shadow:0 0 16px 6px rgba(255,230,160,.7)}
+.vr-room.theme-dusk .vr-wall-b{background:radial-gradient(rgba(255,214,170,.28) 1.5px,transparent 1.6px),linear-gradient(180deg,#7a5570,#64455e 70%,#54384e);background-size:24px 24px,auto}
+.vr-room.theme-midnight .vr-wall-b{background:radial-gradient(rgba(190,200,255,.3) 1.2px,transparent 1.6px),linear-gradient(180deg,#332a5e,#2a2450 70%,#221c42);background-size:19px 17px,auto}
+.vr-room.theme-rain .vr-wall-b{background:repeating-linear-gradient(90deg,rgba(190,230,220,.16) 0 10px,transparent 10px 20px),linear-gradient(180deg,#4a6a72,#3e5a62 70%,#344c54)}
+.vr-room.theme-sunday .vr-wall-b{background:repeating-conic-gradient(rgba(255,240,214,.2) 0% 25%,transparent 0% 50%),linear-gradient(180deg,#a88a96,#96788a 70%,#84687c);background-size:26px 26px,auto}
+.vr-room.theme-rain .dc-neon{color:#a8e6d8;text-shadow:0 0 6px rgba(130,230,200,.9),0 0 14px rgba(90,200,180,.7)}
+.vr-room.theme-sunday .dc-neon{color:#ffe1a8;text-shadow:0 0 6px rgba(255,210,130,.9),0 0 14px rgba(240,180,90,.7)}
+.vr-room.theme-midnight .dc-poster{filter:hue-rotate(24deg) saturate(.9)}
+.vr-room.theme-rain .dc-poster{filter:hue-rotate(-32deg) saturate(.85)}
+.vr-room.theme-sunday .dc-poster{filter:sepia(.35) saturate(1.1)}
 </style>
 </head>
 <body>

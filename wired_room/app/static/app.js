@@ -46,11 +46,27 @@ var EXTRA = {
 });
 
 var prefs = { mode: 'play', night: true, showLabels: true, lang: 'ja',
-  selected: null, uiHidden: false };
+  selected: null, uiHidden: false, theme: 'dusk',
+  music: { chords: 'yuttari', bass: 'root', melody: 'sparse', rhythm: 'hat' } };
+var MUSIC_PRESETS = {
+  dusk: { theme: 'dusk', night: false,
+    music: { chords: 'yuttari', bass: 'root', melody: 'sparse', rhythm: 'hat' } },
+  midnight: { theme: 'midnight', night: true,
+    music: { chords: 'setsunai', bass: 'walk', melody: 'sparse', rhythm: 'swing' } },
+  rain: { theme: 'rain', night: false,
+    music: { chords: 'akarui', bass: 'root', melody: 'kirakira', rhythm: 'rain' } },
+  sunday: { theme: 'sunday', night: false,
+    music: { chords: 'akarui', bass: 'bounce', melody: 'sing', rhythm: 'hat' } }
+};
 try {
   var saved = JSON.parse(localStorage.getItem('wired-room-prefs') || 'null');
   if (saved) Object.keys(prefs).forEach(function (k) {
-    if (saved[k] !== undefined) prefs[k] = saved[k];
+    if (saved[k] === undefined) return;
+    if (k === 'music' && saved.music) {
+      Object.keys(prefs.music).forEach(function (m) {
+        if (saved.music[m] !== undefined) prefs.music[m] = saved.music[m];
+      });
+    } else prefs[k] = saved[k];
   });
 } catch (e) { /* localStorage 不可でも動く */ }
 function savePrefs() {
@@ -286,6 +302,8 @@ var SCENE =
   + '<div class="vr-wall-b"></div><div class="vr-floor2"></div><div class="vr-rug"></div>'
   + '<div class="vr-pic"></div><div class="vr-garland"></div>'
   + '<div class="dc dc-poster p1"></div><div class="dc dc-poster p2"></div><div class="dc dc-poster p3"></div>'
+  + '<div class="dc dc-window"><div class="dc-win-sun"></div><div class="dc-win-city"></div>'
+  + '<div class="dc-cat"><div class="dc-cat-tail"></div><div class="dc-cat-body"></div><div class="dc-cat-head"></div></div><div class="dc-sill"></div></div>'
   + '<div class="dc dc-clock"></div><div class="dc dc-neon">wired</div><div class="dc dc-shelf"></div>'
   + '<div class="dc dc-hang"></div>'
   + '<div class="dc dc-bed"><div class="dc-head"></div><div class="dc-mattress"></div><div class="dc-blanket"></div><div class="dc-pillow"></div><div class="dc-plush"></div></div>'
@@ -297,7 +315,8 @@ var SCENE =
 function renderRoom() {
   var room = document.getElementById('vr-room');
   room.className = 'vr-room ' + (prefs.mode === 'play' ? 'play' : 'edit')
-    + (prefs.night ? ' night' : '') + (prefs.showLabels ? '' : ' nolabels');
+    + (prefs.night ? ' night' : '') + (prefs.showLabels ? '' : ' nolabels')
+    + ' theme-' + (prefs.theme || 'dusk');
   if (prefs.mode === 'edit') {
   }
   var html = SCENE;
@@ -487,6 +506,50 @@ function detailHTML() {
   return h + '</div>';
 }
 
+function musicHTML() {
+  var ja = prefs.lang === 'ja';
+  var presets = ja
+    ? [['dusk', '夕暮れ'], ['midnight', '深夜'], ['rain', '雨上がり'], ['sunday', '日曜の朝']]
+    : [['dusk', 'Dusk'], ['midnight', 'Midnight'], ['rain', 'After rain'], ['sunday', 'Sunday morning']];
+  var fields = ja
+    ? [['chords', '伴奏', [['yuttari', 'ゆったり'], ['setsunai', '切ない'],
+        ['akarui', '明るい'], ['off', 'なし']]],
+       ['bass', 'ベース', [['root', 'ルート'], ['walk', '歩く'],
+        ['bounce', '跳ねる'], ['off', 'なし']]],
+       ['melody', 'メロディ', [['sparse', 'まばら'], ['sing', '歌う'],
+        ['kirakira', 'きらきら'], ['off', 'なし']]],
+       ['rhythm', 'リズム', [['hat', 'ハット'], ['swing', 'スウィング'],
+        ['rain', '雨まじり'], ['off', 'なし']]]]
+    : [['chords', 'Chords', [['yuttari', 'Mellow'], ['setsunai', 'Wistful'],
+        ['akarui', 'Bright'], ['off', 'Off']]],
+       ['bass', 'Bass', [['root', 'Root'], ['walk', 'Walking'],
+        ['bounce', 'Bouncy'], ['off', 'Off']]],
+       ['melody', 'Melody', [['sparse', 'Sparse'], ['sing', 'Singing'],
+        ['kirakira', 'Sparkly'], ['off', 'Off']]],
+       ['rhythm', 'Rhythm', [['hat', 'Hat'], ['swing', 'Swing'],
+        ['rain', 'Rainy'], ['off', 'Off']]]];
+  var h = '<details class="vr-panel"' + (musicOn ? ' open' : '')
+    + '><summary>lofi ' + (ja ? 'プリセットと要素' : 'presets & elements')
+    + '</summary><div class="vr-row">'
+    + presets.map(function (p) {
+        return '<button class="vr-btn small' + (prefs.theme === p[0] ? ' on' : '')
+          + '" data-preset="' + p[0] + '">' + p[1] + '</button>';
+      }).join('') + '</div>';
+  fields.forEach(function (f) {
+    h += '<div class="vr-row"><span>' + f[1] + '</span>'
+      + '<select data-music="' + f[0] + '">'
+      + f[2].map(function (o) {
+          return '<option value="' + o[0] + '"'
+            + (prefs.music[f[0]] === o[0] ? ' selected' : '') + '>'
+            + o[1] + '</option>';
+        }).join('') + '</select></div>';
+  });
+  return h + '<p>' + (ja
+    ? 'プリセットで窓の外・壁紙・猫のいる風景も一緒に変わります。'
+    : 'Presets also change the window view, wallpaper and the cat.')
+    + '</p></details>';
+}
+
 function paletteHTML() {
   if (prefs.mode !== 'edit') return '';
   var placed = {};
@@ -617,7 +680,7 @@ function fetchCatalog() {
 
 function renderPanels() {
   document.getElementById('vr-panels').innerHTML =
-    detailHTML() + paletteHTML() + adminHTML();
+    detailHTML() + musicHTML() + paletteHTML() + adminHTML();
   bindPanels();
 }
 function renderAll() {
@@ -712,6 +775,22 @@ function defaultObject(eid) {
 
 function bindPanels() {
   var root = document.getElementById('vr-panels');
+  root.querySelectorAll('[data-preset]').forEach(function (el) {
+    el.addEventListener('click', function () {
+      var preset = MUSIC_PRESETS[el.getAttribute('data-preset')];
+      if (!preset) return;
+      prefs.theme = preset.theme;
+      prefs.night = preset.night;
+      prefs.music = JSON.parse(JSON.stringify(preset.music));
+      savePrefs(); renderAll();
+    });
+  });
+  root.querySelectorAll('[data-music]').forEach(function (el) {
+    el.addEventListener('change', function () {
+      prefs.music[el.getAttribute('data-music')] = el.value;
+      savePrefs();
+    });
+  });
   root.querySelectorAll('[data-act]').forEach(function (el) {
     el.addEventListener('click', function () {
       var a = el.getAttribute('data-act'), eid = prefs.selected;
@@ -886,9 +965,17 @@ function bindPanels() {
 /* ---------- lofi レイヤー（種別ベース） ---------- */
 var AC = null, master = null, rainGain = null;
 var musicOn = false, musicTimer = null, musicStep = 0;
-var CHORDS = [[220, 261.63, 329.63, 392], [174.61, 220, 261.63, 329.63],
-              [261.63, 329.63, 392, 493.88], [196, 246.94, 293.66, 392]];
-var ROOTS = [110, 87.31, 130.81, 98];
+var CHORD_SETS = {
+  yuttari: { chords: [[220, 261.63, 329.63, 392], [174.61, 220, 261.63, 329.63],
+                      [261.63, 329.63, 392, 493.88], [196, 246.94, 293.66, 392]],
+             roots: [110, 87.31, 130.81, 98] },
+  setsunai: { chords: [[220, 261.63, 329.63, 493.88], [164.81, 196, 246.94, 293.66],
+                       [174.61, 220, 261.63, 329.63], [164.81, 207.65, 246.94, 311.13]],
+              roots: [110, 82.41, 87.31, 82.41] },
+  akarui: { chords: [[261.63, 329.63, 392, 493.88], [220, 261.63, 329.63, 392],
+                     [174.61, 220, 261.63, 329.63], [196, 246.94, 293.66, 349.23]],
+            roots: [130.81, 110, 87.31, 98] }
+};
 var PENTA = [440, 523.25, 587.33, 659.25, 783.99];
 var MEL = [0, -1, 2, -1, 3, 2, -1, 1];
 function note(freq, type, dur, vol, when, cutoff) {
@@ -925,24 +1012,46 @@ function layerFlags() {
 }
 function playStep() {
   var bar = Math.floor(musicStep / 8) % 4, s = musicStep % 8;
-  var when = AC.currentTime + 0.03 + (s % 2 === 1 ? 0.055 : 0);
+  var mp = prefs.music;
+  var swing = mp.rhythm === 'swing' ? 0.09 : 0.055;
+  var when = AC.currentTime + 0.03 + (s % 2 === 1 ? swing : 0);
   var flags = layerFlags();
-  if (s === 0) {
+  var set = CHORD_SETS[mp.chords] || CHORD_SETS.yuttari;
+  var chords = set.chords, roots = set.roots;
+  if (mp.chords !== 'off' && s === 0) {
     // 土台のコードは常時。点灯中のライトがあると濃くなる
     var cv = flags.chords ? 0.055 : 0.032;
-    CHORDS[bar].forEach(function (fr) { note(fr, 'triangle', 3.4, cv, when, 1400); });
+    chords[bar].forEach(function (fr) { note(fr, 'triangle', 3.4, cv, when, 1400); });
   }
-  if (flags.bass && (s === 0 || s === 3 || s === 6))
-    note(ROOTS[bar] * (s === 6 ? 1.5 : 1), 'sine', 0.55, 0.16, when, 500);
-  if (flags.melody) {
+  var bassPat = mp.bass;
+  if (bassPat === 'off' && flags.bass) bassPat = 'root'; // 再生中メディアのレイヤー
+  if (bassPat === 'root' && (s === 0 || s === 3 || s === 6))
+    note(roots[bar] * (s === 6 ? 1.5 : 1), 'sine', 0.55, 0.16, when, 500);
+  else if (bassPat === 'walk' && s % 2 === 0)
+    note(roots[bar] * [1, 1.5, 2, 1.5][s / 2], 'sine', 0.5, 0.13, when, 500);
+  else if (bassPat === 'bounce' && s % 2 === 0)
+    note(roots[bar] * (s % 4 === 0 ? 1 : 2), 'sine', 0.4, 0.14, when, 550);
+  var melPat = mp.melody;
+  if (melPat === 'off' && flags.melody) melPat = 'sparse'; // オン中スイッチのレイヤー
+  if (melPat === 'sparse') {
     var m = MEL[(s + bar) % 8];
     if (m >= 0) note(PENTA[m], 'square', 0.32, 0.028, when, 2200);
+  } else if (melPat === 'sing') {
+    var m2 = [0, 2, 4, 3, 2, 1, 2, -1][(s + bar * 3) % 8];
+    if (m2 >= 0) note(PENTA[m2], 'triangle', 0.5, 0.045, when, 2600);
+  } else if (melPat === 'kirakira' && s % 2 === 1) {
+    note(PENTA[(s * 2 + bar) % 5] * 2, 'sine', 0.7, 0.03, when, 3800);
   }
   if (flags.bell && s === 4)
-    note(CHORDS[bar][2] * 2, 'sine', 1.6, 0.045, when, 3000);
-  if (s % 2 === 0) hat(when, 0.03);
-  if (rainGain)
-    rainGain.gain.setTargetAtTime(flags.rain * 0.05, AC.currentTime, 0.4);
+    note(chords[bar][2] * 2, 'sine', 1.6, 0.045, when, 3000);
+  if (mp.rhythm === 'hat' && s % 2 === 0) hat(when, 0.03);
+  else if (mp.rhythm === 'swing' && s % 2 === 1) hat(when, 0.035);
+  else if (mp.rhythm === 'rain' && s % 4 === 2) hat(when, 0.016);
+  if (rainGain) {
+    var rainBase = mp.rhythm === 'rain' ? 0.035 : 0;
+    rainGain.gain.setTargetAtTime(
+      rainBase + flags.rain * 0.05, AC.currentTime, 0.4);
+  }
   musicStep++;
 }
 function toggleMusic() {
@@ -980,12 +1089,12 @@ function barSig() {
 }
 function roomSig() {
   return JSON.stringify([D.objects, D.entities, prefs.mode, prefs.night,
-    prefs.showLabels, prefs.lang, prefs.selected]);
+    prefs.showLabels, prefs.lang, prefs.selected, prefs.theme]);
 }
 function panelSig() {
   return JSON.stringify([D.allowlist, D.objects,
     prefs.selected && D.entities[prefs.selected],
-    prefs.mode, prefs.lang, prefs.selected]);
+    prefs.mode, prefs.lang, prefs.selected, prefs.theme, prefs.music, musicOn]);
 }
 function poll() {
   api('api/space').then(function (space) {
