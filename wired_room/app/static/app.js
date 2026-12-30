@@ -68,6 +68,7 @@ var catalogError = '';
 var catalogQuery = '';
 var lastGlitch = null;
 var dragging = false;
+var lastBarSig = '', lastRoomSig = '', lastPanelSig = '';
 var AS = null;
 try { AS = new URLSearchParams(location.search).get('as'); } catch (e) {}
 
@@ -196,29 +197,44 @@ function primary(eid) {
 
 /* ---------- 保存 ---------- */
 var objectsTimer = null;
+var objectsDirty = false; // ローカル配置がサーバーより新しい間 true
 function saveObjects() {
+  objectsDirty = true;
   clearTimeout(objectsTimer);
   objectsTimer = setTimeout(function () {
-    api('api/objects', { method: 'PUT', body: { objects: D.objects } })
-      .then(function (space) { adoptSpace(space, false); })
-      .catch(function (err) { window.alert(String(err.message || err)); refresh(); });
-  }, 500);
+    var snapshot = JSON.parse(JSON.stringify(D.objects));
+    api('api/objects', { method: 'PUT', body: { objects: snapshot } })
+      .then(function (space) {
+        if (JSON.stringify(D.objects) !== JSON.stringify(snapshot)) {
+          saveObjects(); // 保存中にさらに編集されたら送り直す
+        } else {
+          objectsDirty = false;
+          adoptSpace(space, false);
+        }
+      })
+      .catch(function (err) {
+        objectsDirty = false;
+        window.alert(String(err.message || err)); refresh();
+      });
+  }, 300);
 }
 function saveAllowlist(entries) {
   return api('api/allowlist', { method: 'PUT', body: { entries: entries } })
     .then(function (space) { adoptSpace(space, true); })
     .catch(function (err) { window.alert(String(err.message || err)); refresh(); });
 }
-function adoptSpace(space, render) {
+function adoptSpace(space, render, forceObjects) {
   D.allowlist = space.allowlist || [];
-  D.objects = space.objects || [];
+  if (forceObjects || (!dragging && !objectsDirty)) {
+    D.objects = space.objects || [];
+  }
   D.entities = space.entities || {};
   if (space.me) D.me = space.me;
   if (render) renderAll();
 }
 function refresh() {
   return api('api/space').then(function (space) {
-    adoptSpace(space, false);
+    adoptSpace(space, false, true);
     renderAll();
   });
 }
@@ -579,6 +595,7 @@ function renderAll() {
   renderBar();
   renderRoom();
   renderPanels();
+  lastBarSig = barSig(); lastRoomSig = roomSig(); lastPanelSig = panelSig();
   document.getElementById('vr-note').textContent =
     t('noteReal') + (D.me && D.me.fake_ha ? ' ' + t('demoBadge') : '');
 }
@@ -624,6 +641,12 @@ function bindObjects(room) {
       el.style.top = y + '%';
       el.style.width = (obj.scale * (0.8 + y / 100 * 0.5)) + '%';
       el.style.zIndex = Math.round(y);
+    });
+    el.addEventListener('pointercancel', function () {
+      if (!dragging) return;
+      dragging = false;
+      if (moved) saveObjects();
+      renderAll();
     });
     el.addEventListener('pointerup', function () {
       if (!dragging) return;
@@ -917,14 +940,35 @@ function toggleMusic() {
 }
 
 /* ---------- 起動・ポーリング・視差 ---------- */
+function barSig() {
+  var me = D.me || {};
+  return [me.name, me.is_admin, me.dev, prefs.mode, prefs.night,
+    prefs.showLabels, prefs.lang, musicOn].join('|');
+}
+function roomSig() {
+  return JSON.stringify([D.objects, D.entities, prefs.mode, prefs.night,
+    prefs.showLabels, prefs.lang, prefs.selected]);
+}
+function panelSig() {
+  return JSON.stringify([D.allowlist, D.objects,
+    prefs.selected && D.entities[prefs.selected],
+    prefs.mode, prefs.lang, prefs.selected]);
+}
 function poll() {
   api('api/space').then(function (space) {
     adoptSpace(space, false);
     var ae = document.activeElement;
     var typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT'
       || ae.tagName === 'TEXTAREA');
-    if (!dragging) renderRoom();
-    if (!typing && !dragging) { renderBar(); renderPanels(); }
+    if (!dragging && roomSig() !== lastRoomSig) {
+      lastRoomSig = roomSig(); renderRoom();
+    }
+    if (!typing && !dragging) {
+      if (barSig() !== lastBarSig) { lastBarSig = barSig(); renderBar(); }
+      if (panelSig() !== lastPanelSig) {
+        lastPanelSig = panelSig(); renderPanels();
+      }
+    }
   }).catch(function () { /* 次回ポーリングで回復を試みる */ });
 }
 

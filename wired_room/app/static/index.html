@@ -48,7 +48,7 @@
 .vr-room.night .vr-shaft{background:linear-gradient(180deg,rgba(170,200,255,.8),rgba(170,200,255,0) 85%)}
 .vr-ambient{position:absolute;inset:0;pointer-events:none;mix-blend-mode:screen;z-index:1}
 .vr-objs{position:absolute;inset:0;z-index:2}
-.vr-obj{position:absolute;transform:translate(-50%,-50%);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.vr-obj{position:absolute;transform:translate(-50%,-50%);cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:none}
 .vr-room.play .vr-obj{transition:left .2s,top .2s}
 .vr-obj canvas{display:block;width:100%;height:auto;aspect-ratio:1;image-rendering:pixelated;position:relative;z-index:1;filter:drop-shadow(3px 5px 3px rgba(58,32,72,.45))}
 .vr-glow{position:absolute;inset:-22%;border-radius:50%;pointer-events:none;z-index:0}

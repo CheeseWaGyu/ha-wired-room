@@ -1,5 +1,5 @@
 name: "wired_room（仮想空間）"
-version: "0.2.1"
+version: "0.2.2"
 slug: "wired_room"
 description: "HAエンティティをピクセルアートのオブジェクトとして置ける仮想空間のWebUI（lofi/cozy/cutecore/weirdcore）"
 arch:
