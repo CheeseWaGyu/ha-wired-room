@@ -135,6 +135,19 @@ function viewOf(entity) {
     v.currentTemp = a.current_temperature;
     v.targetTemp = a.temperature;
   }
+  // 見た目を自由に選んでも状態が絵に反映されるよう、ドメイン横断で正規化
+  var d = entity.domain;
+  if (d === 'cover') v.on = v.open > 0 || s === 'open' || s === 'opening';
+  else if (d === 'media_player')
+    v.on = s === 'playing' || s === 'paused' || s === 'idle' || s === 'on';
+  else if (d === 'vacuum') v.on = v.cleaning || s === 'returning';
+  else if (d === 'lock') v.on = v.locked;
+  else if (d === 'sensor' || d === 'number' || d === 'select')
+    v.on = s !== 'unavailable' && s !== 'unknown' && s !== 'off';
+  if (d !== 'media_player') v.playing = v.on;
+  if (d !== 'vacuum') v.cleaning = v.on;
+  if (d !== 'lock') v.locked = v.on;
+  if (d !== 'cover' && a.current_position == null) v.open = v.on ? 100 : 0;
   return v;
 }
 function statusOf(entity, v) {
@@ -316,12 +329,19 @@ function renderRoom() {
     if (!e) return;
     var v = viewOf(e), kind = kindOf(e, o);
     var w = o.scale * (0.8 + o.y / 100 * 0.5);
+    var stateCls = e.state === 'unavailable' ? ' is-unavailable'
+      : (e.domain === 'sensor' || e.domain === 'number'
+          || e.domain === 'select') ? ''
+      : (v.on ? ' is-on' : ' is-off');
     var cls = 'vr-obj' + (prefs.selected === o.entity_id ? ' sel' : '')
       + (lastGlitch === o.entity_id ? ' glitch' : '')
-      + ((e.domain === 'vacuum' && v.cleaning) ? ' cleaning' : '');
+      + ((e.domain === 'vacuum' && v.cleaning) ? ' cleaning' : '')
+      + stateCls;
     var soft = (kind === 'cover' || kind === 'star' || kind === 'moon' || kind === 'binary')
       ? ' soft' : '';
-    var glow = (e.domain === 'light' && v.on)
+    var glow = (v.on && e.state !== 'unavailable'
+        && e.domain !== 'sensor' && e.domain !== 'number'
+        && e.domain !== 'select')
       ? '<div class="vr-glow" style="background:radial-gradient(circle,'
         + SKINS[o.skin % SKINS.length].main + '66,transparent 65%)"></div>' : '';
     html += '<div class="' + cls + '" data-obj="' + esc(o.entity_id)

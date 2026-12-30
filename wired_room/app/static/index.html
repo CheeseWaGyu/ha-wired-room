@@ -156,6 +156,11 @@ details.vr-panel>summary{cursor:pointer;font-weight:700;font-size:13px;list-styl
 details.vr-panel>summary::-webkit-details-marker{display:none}
 details.vr-panel>summary::after{content:' ▸';color:var(--hatch-widget-muted)}
 details.vr-panel[open]>summary::after{content:' ▾'}
+.vr-obj canvas{transition:filter .3s ease}
+.vr-obj.is-on canvas{filter:drop-shadow(0 0 7px rgba(255,214,150,.9)) saturate(1.18)}
+.vr-obj.is-off canvas{filter:saturate(.22) brightness(.7) contrast(.95)}
+.vr-obj.is-unavailable{opacity:.45}
+.vr-obj.is-unavailable canvas{filter:grayscale(1)}
 </style>
 </head>
 <body>
