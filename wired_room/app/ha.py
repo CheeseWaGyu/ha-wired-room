@@ -217,8 +217,29 @@ class FakeHA:
             return [copy.deepcopy(ent)]
 
 
+def supervisor_token():
+    """SUPERVISOR_TOKEN を環境変数、無ければ s6 の環境ファイルから読む。
+
+    HA ベースイメージでは Supervisor の環境変数は with-contenv 経由でしか
+    入らないため、run.sh の shebang が本筋。ここは保険。
+    """
+    for name in ("SUPERVISOR_TOKEN", "HASSIO_TOKEN"):
+        token = os.environ.get(name)
+        if token:
+            return token
+    for name in ("SUPERVISOR_TOKEN", "HASSIO_TOKEN"):
+        try:
+            with open(f"/run/s6/container_environment/{name}") as f:
+                token = f.read().strip()
+            if token:
+                return token
+        except OSError:
+            pass
+    return None
+
+
 def make_ha():
-    token = os.environ.get("SUPERVISOR_TOKEN")
+    token = supervisor_token()
     if token and os.environ.get("WIRED_FAKE_HA") != "1":
         return RealHA(token), False
     return FakeHA(), True
