@@ -45,7 +45,8 @@ var EXTRA = {
   Object.keys(EXTRA[l]).forEach(function (k) { STR[l][k] = EXTRA[l][k]; });
 });
 
-var prefs = { mode: 'play', night: true, showLabels: true, lang: 'ja', selected: null };
+var prefs = { mode: 'play', night: true, showLabels: true, lang: 'ja',
+  selected: null, uiHidden: false };
 try {
   var saved = JSON.parse(localStorage.getItem('wired-room-prefs') || 'null');
   if (saved) Object.keys(prefs).forEach(function (k) {
@@ -54,6 +55,10 @@ try {
 } catch (e) { /* localStorage 不可でも動く */ }
 function savePrefs() {
   try { localStorage.setItem('wired-room-prefs', JSON.stringify(prefs)); } catch (e) {}
+}
+function applyUI() {
+  var wrap = document.querySelector('.vr-wrap');
+  if (wrap) wrap.classList.toggle('ui-hidden', !!prefs.uiHidden);
 }
 function t(k) { return (STR[prefs.lang] && STR[prefs.lang][k]) || STR.ja[k] || k; }
 function esc(s) {
@@ -257,7 +262,9 @@ function renderBar() {
     + devLink
     + '<button class="vr-btn' + (prefs.showLabels ? ' on' : '') + '" data-act="labels">' + t('labels') + ': ' + (prefs.showLabels ? t('show') : t('hide')) + '</button>'
     + '<button class="vr-btn' + (musicOn ? ' on' : '') + '" data-act="music">lofi: ' + (musicOn ? t('playing') : t('stopped')) + '</button>'
-    + '<button class="vr-btn" data-act="lang">' + (prefs.lang === 'ja' ? 'English' : '日本語') + '</button>';
+    + '<button class="vr-btn" data-act="lang">' + (prefs.lang === 'ja' ? 'English' : '日本語') + '</button>'
+    + '<button class="vr-btn" data-act="ui-hide">'
+    + (prefs.lang === 'ja' ? 'UIを隠す' : 'Hide UI') + '</button>';
   bindBar();
 }
 
@@ -465,14 +472,15 @@ function paletteHTML() {
   var placed = {};
   D.objects.forEach(function (o) { placed[o.entity_id] = true; });
   var items = D.allowlist.filter(function (e) { return !placed[e.entity_id]; });
-  var h = '<div class="vr-panel"><h4>' + t('palette') + '</h4>';
+  var h = '<details class="vr-panel"' + (prefs.mode === 'edit' ? ' open' : '')
+    + '><summary>' + t('palette') + '</summary>';
   if (!items.length) h += '<p>' + t('paletteEmpty') + '</p>';
   else h += '<div class="vr-row">' + items.map(function (e) {
     var ent = D.entities[e.entity_id];
     return '<button class="vr-btn" data-add="' + esc(e.entity_id) + '">＋ '
       + esc(ent ? ent.name : e.entity_id) + '</button>';
   }).join('') + '</div>';
-  return h + '</div>';
+  return h + '</details>';
 }
 
 function adminHTML() {
@@ -480,7 +488,8 @@ function adminHTML() {
     return '<div class="vr-panel"><h4>' + t('adminLocked') + '</h4><p>'
       + t('adminLockedBody') + '</p></div>';
   }
-  var h = '<div class="vr-panel"><h4>' + t('adminTitle') + '</h4>';
+  var h = '<details class="vr-panel"' + (prefs.mode === 'edit' ? ' open' : '')
+    + '><summary>' + t('adminTitle') + '</summary>';
   h += '<h4 style="margin-top:8px">' + t('allowList') + '</h4>';
   if (!D.allowlist.length) h += '<p>' + t('paletteEmpty') + '</p>';
   h += '<div class="vr-catalog">' + D.allowlist.map(function (e) {
@@ -504,7 +513,7 @@ function adminHTML() {
     + '<div class="vr-row"><input class="vr-search" id="vr-search" type="text" placeholder="'
     + t('searchPh') + '" value="' + esc(catalogQuery) + '"></div>';
   h += '<div id="vr-catalog-list">' + catalogListHTML() + '</div>';
-  return h + '<p>' + t('adminNote') + '</p></div>';
+  return h + '<p>' + t('adminNote') + '</p></details>';
 }
 
 function catalogListHTML() {
@@ -611,6 +620,7 @@ function bindBar() {
       else if (a === 'labels') prefs.showLabels = !prefs.showLabels;
       else if (a === 'lang') prefs.lang = prefs.lang === 'ja' ? 'en' : 'ja';
       else if (a === 'music') { toggleMusic(); renderBar(); return; }
+      else if (a === 'ui-hide') { prefs.uiHidden = true; savePrefs(); applyUI(); return; }
       savePrefs();
       renderAll();
     });
@@ -897,8 +907,11 @@ function playStep() {
   var bar = Math.floor(musicStep / 8) % 4, s = musicStep % 8;
   var when = AC.currentTime + 0.03 + (s % 2 === 1 ? 0.055 : 0);
   var flags = layerFlags();
-  if (flags.chords && s === 0)
-    CHORDS[bar].forEach(function (fr) { note(fr, 'triangle', 3.4, 0.05, when, 1400); });
+  if (s === 0) {
+    // 土台のコードは常時。点灯中のライトがあると濃くなる
+    var cv = flags.chords ? 0.055 : 0.032;
+    CHORDS[bar].forEach(function (fr) { note(fr, 'triangle', 3.4, cv, when, 1400); });
+  }
   if (flags.bass && (s === 0 || s === 3 || s === 6))
     note(ROOTS[bar] * (s === 6 ? 1.5 : 1), 'sine', 0.55, 0.16, when, 500);
   if (flags.melody) {
@@ -907,7 +920,7 @@ function playStep() {
   }
   if (flags.bell && s === 4)
     note(CHORDS[bar][2] * 2, 'sine', 1.6, 0.045, when, 3000);
-  if (s % 2 === 0) hat(when, 0.018);
+  if (s % 2 === 0) hat(when, 0.03);
   if (rainGain)
     rainGain.gain.setTargetAtTime(flags.rain * 0.05, AC.currentTime, 0.4);
   musicStep++;
@@ -917,7 +930,7 @@ function toggleMusic() {
     var Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
     AC = new Ctx();
-    master = AC.createGain(); master.gain.value = 0.16;
+    master = AC.createGain(); master.gain.value = 0.55;
     master.connect(AC.destination);
     var len = AC.sampleRate * 2;
     var buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0), last = 0;
@@ -974,6 +987,10 @@ function poll() {
 
 /* 視差で画面を揺らす演出は酔いのため廃止（2026-12-30） */
 
+document.getElementById('vr-show-ui').addEventListener('click', function () {
+  prefs.uiHidden = false; savePrefs(); applyUI();
+});
+applyUI();
 api('api/space').then(function (space) {
   adoptSpace(space, false);
   renderAll();

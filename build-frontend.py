@@ -45,6 +45,15 @@ body{margin:0;padding:18px 12px 40px;min-height:100vh;box-sizing:border-box;back
 .vr-empty{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);z-index:3;background:rgba(255,250,248,.94);border:1.5px dashed #c98aa8;border-radius:14px;padding:10px 16px;font-size:13px;font-weight:700;color:#6b4258;text-align:center;box-shadow:0 4px 14px rgba(58,32,72,.35);max-width:80%}
 .vr-row select{border:1.5px solid var(--hatch-widget-border);border-radius:999px;padding:5px 10px;background:var(--hatch-widget-surface);color:var(--hatch-widget-text);font-size:12px}
 a.vr-btn{text-decoration:none;display:inline-block}
+.vr-wrap{position:relative}
+.vr-show-ui{display:none;position:absolute;top:10px;right:10px;z-index:20;width:40px;height:40px;border-radius:50%;border:1.5px solid rgba(255,235,245,.7);background:rgba(46,36,72,.55);color:#ffe9f4;font-size:17px;cursor:pointer;backdrop-filter:blur(3px)}
+.vr-wrap.ui-hidden .vr-title,.vr-wrap.ui-hidden .vr-bar,.vr-wrap.ui-hidden #vr-panels,.vr-wrap.ui-hidden .vr-note{display:none}
+.vr-wrap.ui-hidden .vr-show-ui{display:block}
+.vr-wrap.ui-hidden .vr-frame{border-radius:18px;overflow:hidden}
+details.vr-panel>summary{cursor:pointer;font-weight:700;font-size:13px;list-style:none}
+details.vr-panel>summary::-webkit-details-marker{display:none}
+details.vr-panel>summary::after{content:' ▸';color:var(--hatch-widget-muted)}
+details.vr-panel[open]>summary::after{content:' ▾'}
 """
 
 
@@ -111,6 +120,7 @@ def main():
   <div class="vr-title"><div class="vr-dot" style="background:#e58bb1"></div><div class="vr-dot" style="background:#dcb36a"></div><div class="vr-dot" style="background:#7fbfa3"></div><span>wired_room</span></div>
   <div class="vr-bar" id="vr-bar"></div>
   <div class="vr-room" id="vr-room"></div>
+  <button class="vr-show-ui" id="vr-show-ui" title="UIを表示">☰</button>
   <div id="vr-panels"></div>
   <div class="vr-note" id="vr-note"></div>
 </div>
