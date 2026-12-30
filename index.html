@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wired_room — HA仮想空間モック</title>
+<style>
+:root{--hatch-widget-bg:#f6f0f4;--hatch-widget-surface:#fffafc;--hatch-widget-surface-muted:#f1e6ee;--hatch-widget-text:#3d2f45;--hatch-widget-muted:#8a7595;--hatch-widget-border:#e0cfe0;--hatch-widget-accent:#c95d8d;--hatch-widget-on-accent:#ffffff;--hatch-widget-focus:#c95d8d;--hatch-widget-shadow:rgba(74,44,96,.25)}
+@media (prefers-color-scheme:dark){:root{--hatch-widget-bg:#241e33;--hatch-widget-surface:#2c2438;--hatch-widget-surface-muted:#382e48;--hatch-widget-text:#f2e9f4;--hatch-widget-muted:#b8a6c4;--hatch-widget-border:#57456e}}
+body{margin:0;padding:22px 14px 44px;min-height:100vh;box-sizing:border-box;background:linear-gradient(180deg,#2e2a4e,#4a3a63 55%,#6e557e);font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+.vr-wrap{max-width:980px !important}
+</style>
+<script>
+window.hatchWidget={
+ getState:function(d){try{var s=localStorage.getItem('wired-room-mock');return s?JSON.parse(s):d;}catch(e){return d;}},
+ setState:function(s){try{localStorage.setItem('wired-room-mock',JSON.stringify(s));}catch(e){}}
+};
+</script>
+</head>
+<body>
+<div class="vr-wrap">
+<style>
+.vr-wrap{box-sizing:border-box;max-width:640px;margin:0 auto;font-family:inherit;color:var(--hatch-widget-text)}
+.vr-wrap *{box-sizing:border-box}
+.vr-frame{border:2px solid #8a6a96;border-radius:16px;overflow:hidden;box-shadow:0 10px 30px rgba(74,44,96,.35);background:var(--hatch-widget-surface)}
+.vr-title{display:flex;align-items:center;gap:6px;padding:7px 12px;background:linear-gradient(90deg,#e3c8d4,#d5c9e4 55%,#c3d4ca);color:#5f4763;font-size:12px;font-weight:700;letter-spacing:.05em}
+.vr-dot{width:10px;height:10px;border-radius:50%;border:1.5px solid rgba(95,71,99,.5);box-shadow:inset -2px -2px 3px rgba(0,0,0,.25),inset 2px 2px 3px rgba(255,255,255,.6)}
+.vr-title span{margin-left:4px}
+.vr-bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;background:var(--hatch-widget-surface-muted);border-bottom:1px dashed var(--hatch-widget-border)}
+.vr-btn{appearance:none;border:1.5px solid #b99cc4;background:var(--hatch-widget-surface);color:var(--hatch-widget-text);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:600;cursor:pointer;box-shadow:0 2px 4px rgba(74,44,96,.15)}
+.vr-btn.on{background:linear-gradient(180deg,#e58bb1,#c95d8d);border-color:#9c3a68;color:#fff7fa}
+.vr-btn:active{transform:scale(.96)}
+.vr-room{position:relative;aspect-ratio:4/3;overflow:hidden;touch-action:none;background:#4a3a5e}
+.vr-scene{position:absolute;inset:-12px;transition:transform .4s ease-out;transform:translate(calc(var(--px,0)*-7px),calc(var(--py,0)*-5px))}
+.vr-ceil{position:absolute;inset:0;clip-path:polygon(0 0,100% 0,85% 9%,15% 9%);background:linear-gradient(180deg,#8d7a9e,#a58fb0)}
+.vr-wall-l{position:absolute;inset:0;clip-path:polygon(0 0,15% 9%,15% 67%,0 100%);background:linear-gradient(90deg,#9a7f9e,#c4a7bc 70%,#b393ac)}
+.vr-wall-r{position:absolute;inset:0;clip-path:polygon(100% 0,85% 9%,85% 67%,100% 100%);background:linear-gradient(270deg,#8d7296,#b99cb2 70%,#a98aa8)}
+.vr-wall-b{position:absolute;left:15%;right:15%;top:9%;height:58%;
+ background:radial-gradient(rgba(156,106,140,.28) 1.5px,transparent 1.6px),linear-gradient(180deg,#ecd9df,#e2cbd8 70%,#d8bccc);
+ background-size:24px 24px,auto;
+ box-shadow:inset 0 14px 24px rgba(96,58,96,.35),inset 16px 0 24px rgba(96,58,96,.22),inset -16px 0 24px rgba(96,58,96,.28),inset 0 -8px 14px rgba(96,58,96,.25)}
+.vr-wall-b::after{content:"";position:absolute;left:0;right:0;bottom:0;height:20%;border-top:3px solid rgba(138,106,150,.55);background:linear-gradient(180deg,rgba(160,120,150,.25),rgba(120,84,120,.35))}
+.vr-floor2{position:absolute;inset:0;clip-path:polygon(0 100%,15% 67%,85% 67%,100% 100%);
+ background:linear-gradient(180deg,rgba(70,42,84,.55),rgba(70,42,84,.08) 45%,rgba(70,42,84,.3)),
+ repeating-conic-gradient(#efe3da 0% 25%,#a9bfae 0% 50%);background-size:auto,36px 36px}
+.vr-rug{position:absolute;left:50%;bottom:2.5%;width:58%;height:17%;transform:translateX(-50%);border-radius:50%;
+ background:radial-gradient(ellipse,#e8c3d2 0 42%,#d8a7be 43% 62%,#c48ba6 63% 80%,#a96e8c 81% 100%);
+ box-shadow:0 6px 14px rgba(58,32,72,.4),inset 0 0 24px rgba(96,48,80,.35)}
+.vr-pic{position:absolute;left:19.5%;top:15%;width:8.5%;aspect-ratio:3/4;border:3px solid #a87f35;border-radius:3px;
+ background:radial-gradient(circle at 50% 38%,#f2ddae 0 26%,transparent 27%),linear-gradient(180deg,#7a6a9e,#4a3a6e);
+ box-shadow:3px 5px 8px rgba(58,32,72,.45)}
+.vr-garland{position:absolute;left:17%;right:17%;top:10.5%;height:12px;
+ background:radial-gradient(circle,#ffe2ae 2.2px,rgba(255,210,150,.35) 4px,transparent 5px);background-size:28px 12px;background-repeat:repeat-x;opacity:.75}
+.vr-shaft{position:absolute;pointer-events:none;mix-blend-mode:screen;clip-path:polygon(38% 0,62% 0,92% 100%,8% 100%);
+ background:linear-gradient(180deg,rgba(255,226,180,.85),rgba(255,226,180,0) 85%)}
+.vr-room.night .vr-ceil{background:linear-gradient(180deg,#241f4a,#332a5c)}
+.vr-room.night .vr-wall-l{background:linear-gradient(90deg,#2e2758,#4a3a6e 70%,#3e3162)}
+.vr-room.night .vr-wall-r{background:linear-gradient(270deg,#28224e,#43356a 70%,#382c5c)}
+.vr-room.night .vr-wall-b{background:radial-gradient(rgba(190,170,230,.22) 1.5px,transparent 1.6px),linear-gradient(180deg,#4c3d72,#423464 70%,#382c58);background-size:24px 24px,auto}
+.vr-room.night .vr-floor2{background:linear-gradient(180deg,rgba(16,10,40,.65),rgba(16,10,40,.15) 45%,rgba(16,10,40,.45)),repeating-conic-gradient(#4c437f 0% 25%,#332c5c 0% 50%);background-size:auto,36px 36px}
+.vr-room.night .vr-rug{background:radial-gradient(ellipse,#6e4a72 0 42%,#5c3d66 43% 62%,#4a3054 63% 80%,#382442 81% 100%)}
+.vr-room.night .vr-garland{opacity:1;filter:drop-shadow(0 0 5px rgba(255,210,150,.9))}
+.vr-room.night .vr-shaft{background:linear-gradient(180deg,rgba(170,200,255,.8),rgba(170,200,255,0) 85%)}
+.vr-ambient{position:absolute;inset:0;pointer-events:none;mix-blend-mode:screen;z-index:1}
+.vr-objs{position:absolute;inset:0;z-index:2;transition:transform .4s ease-out;transform:translate(calc(var(--px,0)*8px),calc(var(--py,0)*6px))}
+.vr-obj{position:absolute;transform:translate(-50%,-50%);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.vr-room.play .vr-obj{transition:left .2s,top .2s}
+.vr-obj canvas{display:block;width:100%;height:auto;aspect-ratio:1;image-rendering:pixelated;position:relative;z-index:1;filter:drop-shadow(3px 5px 3px rgba(58,32,72,.45))}
+.vr-glow{position:absolute;inset:-22%;border-radius:50%;pointer-events:none;z-index:0}
+.vr-room.nolabels .vr-label{display:none}
+.vr-room.nolabels .vr-obj.sel .vr-label{display:block}
+.vr-dither{position:absolute;inset:0;pointer-events:none;z-index:4;opacity:.16;
+ background:repeating-conic-gradient(rgba(70,44,96,.5) 0% 25%,transparent 0% 50%);background-size:4px 4px}
+.vr-shadow{position:absolute;left:50%;bottom:-5%;width:74%;height:15%;transform:translateX(-50%);border-radius:50%;
+ background:radial-gradient(ellipse,rgba(48,26,64,.5),transparent 70%);filter:blur(2px)}
+.vr-shadow.soft{opacity:.45;bottom:-11%;width:60%}
+.vr-obj.sel{outline:2px dashed #c95d8d;outline-offset:3px;border-radius:18px}
+.vr-label{position:absolute;left:50%;bottom:-15px;transform:translateX(-50%) rotate(-2deg);white-space:nowrap;z-index:2;
+ background:rgba(255,250,248,.95);border:1.5px dashed #c98aa8;border-radius:999px;padding:1px 8px;
+ font-size:11px;font-weight:700;color:#6b4258;pointer-events:none;box-shadow:0 2px 5px rgba(58,32,72,.3);font-family:ui-monospace,monospace}
+.vr-label small{font-weight:600;color:#a06a8c;margin-left:4px}
+@keyframes vr-glitch{0%{transform:translate(-50%,-50%)}20%{transform:translate(calc(-50% + 3px),-50%) skewX(4deg);filter:hue-rotate(90deg)}40%{transform:translate(calc(-50% - 3px),calc(-50% + 1px))}60%{transform:translate(-50%,-50%) skewX(-3deg);filter:hue-rotate(-60deg)}100%{transform:translate(-50%,-50%)}}
+.vr-obj.glitch{animation:vr-glitch .45s steps(2) 1}
+@keyframes vr-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+.vr-obj[data-type="binary"] canvas{animation:vr-float 3s ease-in-out infinite}
+@keyframes vr-wiggle{0%,100%{transform:translateX(0) rotate(0)}25%{transform:translateX(4px) rotate(2deg)}75%{transform:translateX(-4px) rotate(-2deg)}}
+.vr-obj.cleaning canvas{animation:vr-wiggle 1.2s ease-in-out infinite}
+.vr-vignette{position:absolute;inset:0;pointer-events:none;z-index:5;background:radial-gradient(ellipse at 50% 42%,transparent 52%,rgba(46,26,64,.42) 100%)}
+.vr-scan{position:absolute;inset:0;pointer-events:none;z-index:6;opacity:.55;
+ background:repeating-linear-gradient(0deg,rgba(70,44,96,.06) 0 1px,transparent 1px 3px)}
+.vr-grain{position:absolute;inset:0;pointer-events:none;z-index:7;opacity:.07;mix-blend-mode:overlay;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E")}
+.dc{position:absolute;pointer-events:none}
+.vr-room.night .dc{filter:brightness(.82)}
+.dc-poster{border:2px solid rgba(255,250,248,.85);box-shadow:3px 4px 7px rgba(58,32,72,.45)}
+.dc-poster.p1{left:21%;top:14%;width:7.5%;aspect-ratio:3/4;transform:rotate(-3deg);background:radial-gradient(circle at 50% 36%,#f2ddae 0 24%,transparent 25%),linear-gradient(180deg,#8a6aae,#4a3a6e)}
+.dc-poster.p2{left:63%;top:13%;width:6.5%;aspect-ratio:3/4;transform:rotate(2.5deg);background:radial-gradient(circle at 50% 42%,#e58bb1 0 20%,transparent 21%),linear-gradient(180deg,#3a4a7d,#232050)}
+.dc-poster.p3{left:71.5%;top:22%;width:5.5%;aspect-ratio:4/3;transform:rotate(-2deg);background:repeating-linear-gradient(0deg,#7fbfa3 0 4px,#5e9a80 4px 8px)}
+.dc-clock{left:58.5%;top:12%;width:5%;aspect-ratio:1;border-radius:50%;background:#f7f1f4;border:3px solid #6e557e;box-shadow:3px 4px 7px rgba(58,32,72,.45)}
+.dc-clock::before,.dc-clock::after{content:"";position:absolute;left:50%;top:50%;background:#4e3a5c;transform-origin:0 0}
+.dc-clock::before{width:32%;height:2px;transform:rotate(-50deg)}
+.dc-clock::after{width:42%;height:2px;transform:rotate(115deg)}
+.dc-neon{left:24%;top:33%;font-family:ui-monospace,monospace;font-size:15px;font-weight:700;color:#ffb3d1;letter-spacing:.14em;transform:rotate(-4deg);text-shadow:0 0 6px rgba(255,140,190,.9),0 0 14px rgba(255,95,158,.7)}
+.vr-room:not(.night) .dc-neon{opacity:.55;text-shadow:0 0 4px rgba(255,140,190,.6)}
+.dc-shelf{left:64%;top:36%;width:19%;height:3.2%;background:linear-gradient(180deg,#a98aa8,#7a5f8c);box-shadow:0 5px 8px rgba(58,32,72,.45)}
+.dc-shelf::before{content:"";position:absolute;left:4%;bottom:100%;width:52%;height:340%;background:repeating-linear-gradient(90deg,#c95d8d 0 6px,#7fbfa3 6px 11px,#dcb36a 11px 16px,#7aa8cf 16px 22px,#a586d6 22px 27px);box-shadow:inset 0 -6px 8px rgba(58,32,72,.35)}
+.dc-shelf::after{content:"";position:absolute;right:6%;bottom:100%;width:26%;aspect-ratio:1;border-radius:50% 50% 46% 46%;background:radial-gradient(circle at 38% 34%,#f6c9da,#e58bb1 70%);box-shadow:-14px 2px 0 -4px #7fbfa3,3px 4px 6px rgba(58,32,72,.4)}
+.dc-hang{left:47.5%;top:0;width:5%;height:13%;background:linear-gradient(90deg,transparent 47%,#6e557e 47% 53%,transparent 53%)}
+.dc-hang::after{content:"";position:absolute;left:-45%;bottom:-38%;width:190%;aspect-ratio:1.7;clip-path:polygon(32% 0,68% 0,100% 100%,0 100%);background:linear-gradient(180deg,#a586d6,#7050a8);filter:drop-shadow(0 6px 8px rgba(255,210,150,.55))}
+.dc-bed{left:-1%;bottom:3%;width:36%;height:27%;filter:drop-shadow(6px 8px 8px rgba(58,32,72,.45))}
+.dc-head{position:absolute;left:0;top:0;width:26%;height:78%;border-radius:12px 12px 4px 4px;background:linear-gradient(90deg,#8a6a96,#b393ac);box-shadow:inset -8px 0 12px rgba(58,32,72,.35)}
+.dc-mattress{position:absolute;left:8%;bottom:8%;width:92%;height:42%;border-radius:8px;background:linear-gradient(180deg,#f7f1f4,#d9c8d4);box-shadow:inset 0 -10px 14px rgba(96,58,96,.3)}
+.dc-blanket{position:absolute;left:34%;bottom:10%;width:66%;height:52%;border-radius:10px 14px 8px 6px;background:repeating-linear-gradient(90deg,#d98bb0 0 14px,#c97a9e 14px 28px);box-shadow:inset 0 8px 12px rgba(255,255,255,.35),inset 0 -12px 16px rgba(96,48,80,.4);transform:skewY(-2deg)}
+.dc-pillow{position:absolute;left:16%;bottom:44%;width:30%;height:30%;border-radius:12px;background:linear-gradient(180deg,#fffaf8,#e8d8e2);box-shadow:3px 4px 7px rgba(58,32,72,.35);transform:rotate(-4deg)}
+.dc-plush{position:absolute;left:44%;bottom:56%;width:13%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 38% 32%,#d5c6f0,#a586d6 72%);box-shadow:-7px -7px 0 -4px #a586d6,7px -7px 0 -4px #a586d6,3px 4px 6px rgba(58,32,72,.4)}
+.dc-desk{right:0;bottom:16%;width:34%;height:30%;filter:drop-shadow(-6px 8px 8px rgba(58,32,72,.45))}
+.dc-desktop{position:absolute;left:0;bottom:38%;width:100%;height:7%;background:linear-gradient(180deg,#a98aa8,#7a5f8c);border-radius:3px}
+.dc-leg{position:absolute;bottom:0;width:4%;height:38%;background:#6e557e}
+.dc-mon{position:absolute;bottom:45%;width:38%;aspect-ratio:16/10;border:3px solid #3a2f4e;border-radius:4px;background:repeating-linear-gradient(0deg,rgba(160,230,200,.5) 0 2px,transparent 2px 7px),linear-gradient(135deg,#2e4a6e,#4a3a7d);box-shadow:0 0 14px rgba(130,200,255,.35)}
+.dc-mon.m1{left:6%;transform:rotate(-2deg)}
+.dc-mon.m2{right:8%;bottom:48%;transform:rotate(2deg);background:repeating-linear-gradient(0deg,rgba(255,190,220,.45) 0 2px,transparent 2px 7px),linear-gradient(135deg,#5e3a6e,#2e2a63)}
+.vr-room.night .dc-mon{box-shadow:0 0 22px rgba(130,200,255,.65)}
+.dc-kb{position:absolute;left:22%;bottom:40%;width:44%;height:6%;border-radius:3px;background:radial-gradient(rgba(255,255,255,.55) 1px,transparent 1.4px),#4a3a5e;background-size:6px 5px;transform:perspective(60px) rotateX(38deg)}
+.dc-pc{position:absolute;right:2%;bottom:0;width:17%;height:40%;border-radius:4px;background:linear-gradient(90deg,#3a2f4e,#57456e);box-shadow:inset 0 0 0 2px rgba(255,255,255,.08)}
+.dc-pc::before{content:"";position:absolute;left:12%;top:6%;width:14%;height:88%;border-radius:3px;background:linear-gradient(180deg,#e58bb1,#dcb36a,#7fbfa3,#7aa8cf,#a586d6)}
+.dc-pc::after{content:"";position:absolute;right:12%;top:12%;width:44%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#2e2442 0 34%,rgba(160,230,200,.75) 36% 44%,#2e2442 46% 62%,rgba(255,179,209,.7) 64% 72%,transparent 74%)}
+.dc-chair{right:17%;bottom:2%;width:15%;height:34%;filter:drop-shadow(-5px 7px 7px rgba(58,32,72,.5))}
+.dc-chair::before{content:"";position:absolute;left:8%;top:0;width:84%;height:72%;clip-path:polygon(18% 0,82% 0,100% 22%,92% 100%,8% 100%,0 22%);background:linear-gradient(90deg,#57456e,#7a5f8c 45%,#57456e)}
+.dc-chair::after{content:"";position:absolute;left:0;bottom:12%;width:100%;height:20%;border-radius:8px;background:linear-gradient(180deg,#8a6a96,#5e476e);box-shadow:0 14px 0 -6px #3a2f4e}
+.dc-plant{width:7%;height:17%}
+.dc-plant.pl{left:1.5%;bottom:34%}
+.dc-plant.pr{right:1.5%;bottom:1%}
+.dc-plant::before{content:"";position:absolute;left:0;top:0;width:100%;height:72%;background:radial-gradient(ellipse at 30% 30%,#7fbfa3 0 26%,transparent 27%),radial-gradient(ellipse at 70% 24%,#5e9a80 0 26%,transparent 27%),radial-gradient(ellipse at 50% 52%,#8fc9ae 0 30%,transparent 31%)}
+.dc-plant::after{content:"";position:absolute;left:24%;bottom:0;width:52%;height:34%;clip-path:polygon(0 0,100% 0,82% 100%,18% 100%);background:linear-gradient(180deg,#c98a6a,#9c6248)}
+.dc-books{left:38%;bottom:3%;width:9%;height:9%;background:linear-gradient(180deg,#7aa8cf 0 26%,#e8d8e2 26% 34%,#c95d8d 34% 60%,#e8d8e2 60% 68%,#7fbfa3 68% 100%);border-radius:2px;box-shadow:4px 5px 7px rgba(58,32,72,.45);transform:rotate(-2deg)}
+.dc-cable{left:56%;bottom:4%;width:16%;height:8%;border:3px solid transparent;border-top-color:rgba(58,47,78,.75);border-radius:50%;transform:rotate(6deg)}
+.dc-snack{left:31%;bottom:20%;width:8%;height:12%}
+.dc-snack::before{content:"";position:absolute;left:0;top:0;width:100%;height:16%;border-radius:50%;background:radial-gradient(ellipse,#f2ddae,#dcb36a)}
+.dc-snack::after{content:"";position:absolute;left:44%;top:14%;width:12%;height:86%;background:#6e557e}
+.vr-panel{padding:10px 12px;border-top:1px dashed var(--hatch-widget-border);background:var(--hatch-widget-surface)}
+.vr-panel h4{margin:0 0 6px;font-size:13px}
+.vr-panel p{margin:4px 0;font-size:12px;color:var(--hatch-widget-muted)}
+.vr-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0;font-size:12px}
+.vr-row input[type=range]{flex:1;min-width:110px;accent-color:#c95d8d}
+.vr-row input[type=text]{flex:1;min-width:110px;border:1.5px solid var(--hatch-widget-border);border-radius:999px;padding:5px 10px;background:var(--hatch-widget-surface);color:var(--hatch-widget-text);font-size:12px}
+.vr-admin{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.vr-admin .vr-btn{text-align:left;font-weight:500}
+.vr-admin .vr-btn small{display:block;color:var(--hatch-widget-muted);font-size:10px}
+.vr-note{padding:8px 12px;font-size:11px;color:var(--hatch-widget-muted);border-top:1px dashed var(--hatch-widget-border)}
+</style>
+<div class="vr-frame">
+  <div class="vr-title"><div class="vr-dot" style="background:#e58bb1"></div><div class="vr-dot" style="background:#dcb36a"></div><div class="vr-dot" style="background:#7fbfa3"></div><span>wired_room — 仮想空間モック</span></div>
+  <div class="vr-bar" id="vr-bar"></div>
+  <div class="vr-room" id="vr-room"></div>
+  <div id="vr-panels"></div>
+  <div class="vr-note" id="vr-note">仮エンティティのモックです。実機には接続していません。lofi再生中は、星ランプ=コード / テレビ=ベース / キャンディボタン=メロディ / 幽霊さん=ベル / カーテン開度=雨音、としてオブジェクトの状態が音楽レイヤーになります。</div>
+</div>
+<script>
+(function(){
+var SKINS=[
+ {light:'#f6c9da',main:'#e58bb1',dark:'#b84a7d',sub:'#f3dce6',accent:'#9c3a68'},
+ {light:'#c4e6d4',main:'#7fbfa3',dark:'#4a8a6e',sub:'#e2f0e6',accent:'#35705a'},
+ {light:'#d5c6f0',main:'#a586d6',dark:'#7050a8',sub:'#e9e1f7',accent:'#5a3f96'},
+ {light:'#bcd9ef',main:'#7aa8cf',dark:'#4a7396',sub:'#e0edf7',accent:'#3a5f82'},
+ {light:'#f2ddae',main:'#dcb36a',dark:'#a87f35',sub:'#f7ecd2',accent:'#8a6425'}
+];
+var CATALOG=[
+ {id:'star',type:'light',name:'星ランプ',en:'Star Lamp',entity:'light.star_lamp'},
+ {id:'moon',type:'light',name:'月ランプ',en:'Moon Lamp',entity:'light.moon_lamp'},
+ {id:'curtain',type:'cover',name:'レースカーテン',en:'Lace Curtain',entity:'cover.lace_curtain'},
+ {id:'tv',type:'media',name:'ブラウン管テレビ',en:'CRT TV',entity:'media_player.crt_tv'},
+ {id:'temp',type:'sensor',name:'温度ドーム',en:'Temp Dome',entity:'sensor.room_temperature'},
+ {id:'hum',type:'sensor',name:'湿度ドーム',en:'Humidity Dome',entity:'sensor.room_humidity'},
+ {id:'ghost',type:'binary',name:'幽霊さん',en:'Ghostie',entity:'binary_sensor.presence'},
+ {id:'vac',type:'vacuum',name:'まるロボ',en:'Maru Robot',entity:'vacuum.maru_robot'},
+ {id:'candy',type:'switch',name:'キャンディボタン',en:'Candy Button',entity:'switch.candy_button'},
+ {id:'sleep',type:'switch',name:'おやすみスイッチ',en:'Goodnight Switch',entity:'switch.goodnight'},
+ {id:'lock',type:'lock',name:'玄関ドア',en:'Front Door',entity:'lock.front_door'}
+];
+var DEFAULTS={
+ role:'admin',mode:'play',night:true,selected:'vac',showLabels:false,lang:'ja',
+ allow:{star:true,moon:true,curtain:true,tv:true,temp:true,hum:true,ghost:true,vac:true,candy:true,sleep:true,lock:false},
+ placed:{
+  star:{x:17,y:30,scale:17,skin:0,label:'星ランプ'},
+  curtain:{x:50,y:27,scale:24,skin:0,label:'レースカーテン'},
+  tv:{x:83,y:36,scale:21,skin:2,label:'ブラウン管テレビ'},
+  temp:{x:28,y:63,scale:16,skin:3,label:'温度ドーム'},
+  ghost:{x:65,y:58,scale:15,skin:2,label:'幽霊さん'},
+  vac:{x:47,y:85,scale:18,skin:1,label:'まるロボ'},
+  candy:{x:85,y:76,scale:14,skin:0,label:'キャンディボタン'}
+ },
+ values:{
+  star:{on:true,brightness:70},moon:{on:false,brightness:50},
+  curtain:{open:0},tv:{playing:true,volume:46},
+  temp:{value:'21.5℃'},hum:{value:'48%'},
+  ghost:{on:true},vac:{cleaning:true},
+  candy:{on:true},sleep:{on:false},lock:{locked:true}
+ }
+};
+function clone(o){return JSON.parse(JSON.stringify(o));}
+function merge(stored){
+ var s=clone(DEFAULTS); if(!stored||typeof stored!=='object')return s;
+ ['role','mode','night','selected','showLabels','lang'].forEach(function(k){if(stored[k]!==undefined)s[k]=stored[k];});
+ ['allow','placed','values'].forEach(function(k){
+   if(stored[k])Object.keys(stored[k]).forEach(function(id){s[k][id]=stored[k][id];});
+ });
+ return s;
+}
+var S=merge(window.hatchWidget.getState(clone(DEFAULTS)));
+var lastGlitch=null;
+function commit(render){window.hatchWidget.setState(clone(S));if(render!==false)renderAll();}
+window.addEventListener('hatch-widget-state',function(e){
+ var next=e.detail&&e.detail.state;
+ if(next&&JSON.stringify(next)!==JSON.stringify(S)){S=merge(next);renderAll();}
+});
+function esc(t){return String(t).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function cat(id){for(var i=0;i<CATALOG.length;i++)if(CATALOG[i].id===id)return CATALOG[i];return null;}
+var STR={
+ja:{play:'あそぶ（操作）',edit:'へんしゅう（配置）',night:'夜にする',day:'朝にする',current:'現在',admin:'管理者',user:'一般ユーザー',toggle:'切替',labels:'文字',show:'表示',hide:'非表示',playing:'再生中',stopped:'停止中',reset:'リセット',
+pick:'オブジェクトをタップすると、ここに操作が出ます。',brightness:'明るさ',turnOff:'消す',turnOn:'つける',open:'開く',close:'閉める',openness:'開度',
+song:'♪ ゆめのなかのラジオ — lofi mix',pause:'一時停止',playBtn:'再生',volume:'音量',currentValue:'いまの値',readOnly:'読み取り専用',
+presenceYes:'だれかいる気配がします。',presenceNo:'しーんとしています。',startClean:'お掃除スタート',returnDock:'ドックに戻す',
+unlock:'解錠する',lock:'施錠する',lockNote:'本物では確認ダイアログ付き想定',toOff:'offにする',toOn:'onにする',
+size:'大きさ',name:'名前',color:'色を変える',remove:'部屋から外す',dragHint:'ドラッグで移動できます。下に置くほど大きく、手前に来ます。',
+palette:'置けるオブジェクト',paletteEmpty:'利用可能なものは全部置いてあります。',
+adminTitle:'利用できるエンティティの境界（管理者だけ）',adminLocked:'利用できるエンティティの境界',
+adminLockedBody:'一般ユーザーには変更できません（管理者だけが決められます）。空間の編集と操作はそのままできます。',
+allowed:'利用可',notAllowed:'利用不可',adminNote:'「利用不可」にすると、置いてあっても空間から消えます。',
+stOpen:'開度',stPlaying:'再生中',stStopped:'停止中',stHome:'在室',stAway:'不在',stCleaning:'お掃除中',stIdle:'待機中',stLocked:'施錠中',stUnlocked:'解錠中',
+note:'仮エンティティのモックです。実機には接続していません。lofi再生中は、星ランプ=コード / テレビ=ベース / キャンディボタン=メロディ / 幽霊さん=ベル / カーテン開度=雨音、としてオブジェクトの状態が音楽レイヤーになります。'},
+en:{play:'Play (control)',edit:'Edit (arrange)',night:'Night',day:'Morning',current:'Now',admin:'Admin',user:'Regular user',toggle:'switch',labels:'Labels',show:'on',hide:'off',playing:'playing',stopped:'stopped',reset:'Reset',
+pick:'Tap an object and its controls appear here.',brightness:'Brightness',turnOff:'Turn off',turnOn:'Turn on',open:'Open',close:'Close',openness:'Openness',
+song:'♪ radio in a dream — lofi mix',pause:'Pause',playBtn:'Play',volume:'Volume',currentValue:'Current value',readOnly:'read-only',
+presenceYes:'Someone seems to be here.',presenceNo:'All quiet.',startClean:'Start cleaning',returnDock:'Return to dock',
+unlock:'Unlock',lock:'Lock',lockNote:'A confirmation dialog is planned for the real thing',toOff:'Turn off',toOn:'Turn on',
+size:'Size',name:'Name',color:'Change color',remove:'Remove from room',dragHint:'Drag to move. Lower objects look bigger and closer.',
+palette:'Objects you can place',paletteEmpty:'Everything available is already placed.',
+adminTitle:'Entity boundary (admin only)',adminLocked:'Entity boundary',
+adminLockedBody:'Regular users cannot change this (only admins decide). Editing and operating the space still works.',
+allowed:'Allowed',notAllowed:'Blocked',adminNote:'Blocked entities disappear from the space even if placed.',
+stOpen:'open ',stPlaying:'playing',stStopped:'stopped',stHome:'present',stAway:'absent',stCleaning:'cleaning',stIdle:'idle',stLocked:'locked',stUnlocked:'unlocked',
+note:'A mock with fake entities; not connected to real devices. While lofi plays, object states become music layers: star lamp = chords, TV = bass, candy button = melody, ghostie = bell, curtain openness = rain.'}
+};
+function t(k){return (STR[S.lang]&&STR[S.lang][k])||STR.ja[k]||k;}
+function entName(c){return S.lang==='en'?c.en:c.name;}
+function dispLabel(id){
+ var p=S.placed[id],c=cat(id);
+ if(!p.label||p.label===c.name||p.label===c.en)return entName(c);
+ return p.label;
+}
+function drawShape(c,id){
+ var p=S.placed[id],v=S.values[id],sk=SKINS[(p?p.skin:0)%SKINS.length];
+ var OL='#4e3a5c',GREY='#b3a6c0',GREYD='#8d7f9e';
+ function R(x,y,w,h,col){c.fillStyle=col;c.fillRect(x,y,w,h);}
+ function C(x,y,r,col){c.beginPath();c.arc(x,y,r,0,7);c.fillStyle=col;c.fill();}
+ function E(x,y,rx,ry,col){c.beginPath();c.ellipse(x,y,rx,ry,0,0,7);c.fillStyle=col;c.fill();}
+ function P(pts,col,stroke){c.beginPath();pts.forEach(function(pt,i){if(i===0)c.moveTo(pt[0],pt[1]);else c.lineTo(pt[0],pt[1]);});c.closePath();c.fillStyle=col;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=1;c.stroke();}}
+ function L(x1,y1,x2,y2,col){c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.strokeStyle=col;c.lineWidth=1;c.stroke();}
+ function dither(x,y,w,h,col){for(var i=0;i<w;i++)for(var j=0;j<h;j++)if((i+j)%2===0)R(x+i,y+j,1,1,col);}
+ function face(cx,cy){
+  R(cx-3,cy,1,2,OL);R(cx+2,cy,1,2,OL);R(cx-1,cy+3,2,1,OL);
+  R(cx-6,cy+2,2,1,'#d98bb0');R(cx+4,cy+2,2,1,'#d98bb0');
+ }
+ var t=cat(id).type;
+ if(id==='star'||id==='moon'){
+  var main=v.on?sk.main:GREY,dark=v.on?sk.dark:GREYD,acc=v.on?sk.accent:GREYD;
+  if(id==='star'){
+   P([[12,1],[14.5,8],[22,8],[16,12.5],[18,20],[12,15.5],[6,20],[8,12.5],[2,8],[9.5,8]],main,acc);
+   dither(13,12,5,6,dark);R(9,4,2,2,sk.light);R(6,9,3,1,sk.light);face(12,10);
+  }else{
+   C(11,12,9,main);c.globalCompositeOperation='destination-out';C(16.5,9,7.5,'#000');c.globalCompositeOperation='source-over';
+   dither(4,15,4,5,dark);R(18,4,1,3,'#e8cf96');R(17,5,3,1,'#e8cf96');R(20,10,1,2,'#e8cf96');face(9,11);
+  }
+  R(11,20,2,2,'#7a5f8c');R(8,22,8,1,'#5e476e');
+  return;
+ }
+ if(t==='cover'){
+  var sky=S.night?'#232050':'#a8cfe4';
+  R(2,3,20,18,sky);
+  if(S.night){C(17,8,2,'#f2e4bc');R(6,6,1,1,'#fff');R(11,10,1,1,'#fff');R(8,14,1,1,'#fff');}
+  else{C(17,8,2.5,'#f0d492');E(8,9,3,1.6,'rgba(255,255,255,.9)');E(13,14,3.5,1.6,'rgba(255,255,255,.75)');}
+  var pw=Math.round(2+(100-v.open)/100*7);
+  R(2,3,pw,18,sk.main);R(22-pw,3,pw,18,sk.main);
+  for(var i=0;i<pw;i+=2){R(2+i,3,1,18,sk.dark);R(22-pw+i,3,1,18,sk.dark);}
+  for(var j=5;j<20;j+=3){R(2+Math.floor(pw/2),j,1,1,'#fff');R(21-Math.floor(pw/2),j,1,1,'#fff');}
+  c.strokeStyle='#6e557e';c.lineWidth=2;c.strokeRect(2,3,20,18);
+  R(1,2,22,1,'#6e557e');R(0,1,2,2,sk.accent);R(22,1,2,2,sk.accent);
+  return;
+ }
+ if(t==='media'){
+  L(12,7,7,2,'#6e557e');L(12,7,18,3,'#6e557e');R(6,1,2,2,sk.accent);R(17,2,2,2,sk.accent);
+  R(3,7,18,13,sk.main);dither(15,14,6,6,sk.dark);R(3,7,18,2,sk.light);
+  c.strokeStyle=sk.accent;c.lineWidth=1;c.strokeRect(3.5,7.5,17,12);
+  R(5,9,11,9,v.playing?'#2e2150':'#6e6484');
+  if(v.playing){
+   R(8,11,2,2,'#e58bb1');R(12,11,2,2,'#e58bb1');R(8,13,6,2,'#e58bb1');R(9,15,4,1,'#e58bb1');R(10,16,2,1,'#e58bb1');
+   R(14,10,1,1,'#f0d492');R(6,16,1,1,'#7fbfa3');
+  }
+  for(var k=10;k<18;k+=2)R(5,k,11,1,'rgba(255,255,255,.14)');
+  C(19,11,1.8,sk.light);C(19,16,1.8,sk.light);R(19,11,1,1,sk.accent);R(19,16,1,1,sk.accent);
+  L(7,20,6,23,'#6e557e');L(17,20,18,23,'#6e557e');
+  return;
+ }
+ if(t==='sensor'){
+  C(12,10,8,'rgba(220,235,248,.55)');
+  c.beginPath();c.arc(12,10,8,0,7);c.strokeStyle=sk.accent;c.lineWidth=1;c.stroke();
+  P([[12,6],[15,12],[9,12]],sk.main);R(11,12,2,2,sk.dark);
+  [[7,7],[16,6],[18,12],[6,13],[13,4]].forEach(function(pt){R(pt[0],pt[1],1,1,'#fff');});
+  R(7,5,3,1,'rgba(255,255,255,.8)');
+  P([[7,18],[17,18],[19,22],[5,22]],sk.main,sk.accent);dither(14,19,4,3,sk.dark);face(12,18);
+  return;
+ }
+ if(t==='binary'){
+  c.globalAlpha=v.on?0.97:0.3;
+  C(12,9,6,'#f4eff8');R(6,9,12,11,'#f4eff8');
+  c.globalCompositeOperation='destination-out';
+  P([[8,20],[10,20],[9,17]],'#000');P([[12,20],[14,20],[13,17]],'#000');P([[16,20],[18,20],[17,17]],'#000');
+  c.globalCompositeOperation='source-over';
+  R(16,8,2,11,'rgba(140,110,180,.3)');
+  R(9,10,1,2,OL);R(14,10,1,2,OL);E(12,14,1.2,1.6,OL);
+  R(7,13,2,1,'#d98bb0');R(15,13,2,1,'#d98bb0');
+  c.globalAlpha=1;
+  return;
+ }
+ if(t==='vacuum'){
+  E(12,15,9,6,sk.main);dither(6,17,12,3,sk.dark);
+  c.beginPath();c.ellipse(12,15,9,6,0,0,7);c.strokeStyle=sk.accent;c.lineWidth=1;c.stroke();
+  E(12,12,6,3.5,sk.light);C(12,12,2,sk.accent);R(12,12,1,1,'#fff');
+  face(12,15);R(6,20,3,2,'#6e557e');R(15,20,3,2,'#6e557e');
+  return;
+ }
+ if(t==='lock'){
+  var dm=v.locked?sk.main:'#cfc4da';
+  C(12,6,5,dm);R(7,6,10,16,dm);dither(14,10,3,12,sk.dark);
+  c.strokeStyle=sk.accent;c.lineWidth=1;c.strokeRect(7.5,5.5,9,16);
+  C(12,8,2.5,sk.light);c.beginPath();c.arc(12,8,2.5,0,7);c.strokeStyle=sk.accent;c.stroke();
+  R(15,13,2,2,sk.accent);R(15,15,2,1,sk.accent);R(16,16,1,1,sk.accent);
+  C(11,14,1.2,OL);R(11,14,1,3,OL);face(10,18);
+  return;
+ }
+ if(id==='sleep'){
+  var cm=v.on?sk.main:GREY;
+  C(8,14,4,cm);C(13,11,5,cm);C(17,14,4,cm);R(8,14,9,4,cm);
+  dither(13,15,6,3,v.on?sk.dark:GREYD);R(9,9,3,1,sk.light);face(12,13);
+  R(19,5,3,1,sk.accent);R(20,6,1,1,sk.accent);R(19,7,3,1,sk.accent);
+  R(21,1,2,1,sk.accent);R(21,2,2,1,sk.accent);
+  return;
+ }
+ var sw=v.on?sk.main:GREY;
+ C(12,12,9,'#f7f1f4');C(12,12,7,sw);dither(14,14,5,5,v.on?sk.dark:GREYD);
+ C(12,12,4.5,'#ffffff');C(12,12,2.5,v.on?sk.accent:GREYD);
+ c.beginPath();c.arc(12,12,9,0,7);c.strokeStyle=sk.accent;c.lineWidth=1;c.stroke();
+ R(7,6,3,1,'rgba(255,255,255,.85)');face(12,11);
+}
+function drawObj(canvas,id){
+ var off=document.createElement('canvas');off.width=36;off.height=36;
+ var octx=off.getContext('2d');octx.scale(1.3,1.3);drawShape(octx,id);
+ function tint(col){
+  var cv=document.createElement('canvas');cv.width=36;cv.height=36;
+  var x=cv.getContext('2d');x.drawImage(off,0,0);
+  x.globalCompositeOperation='source-in';x.fillStyle=col;x.fillRect(0,0,36,36);
+  return cv;
+ }
+ var side=tint('#3d2a52'),rim=tint('#ffe9f2');
+ var c=canvas.getContext('2d');c.imageSmoothingEnabled=false;c.clearRect(0,0,36,36);
+ c.globalAlpha=0.85;
+ for(var i=5;i>=1;i--)c.drawImage(side,i*0.9,i*1.1);
+ c.globalAlpha=1;c.drawImage(off,0,0);
+ c.globalAlpha=0.14;c.drawImage(rim,-1,-1);c.globalAlpha=1;
+}
+function status(id){
+ var v=S.values[id],tp=cat(id).type;
+ if(tp==='light')return v.on?('on・'+v.brightness+'%'):'off';
+ if(tp==='cover')return t('stOpen')+v.open+'%';
+ if(tp==='media')return v.playing?t('stPlaying'):t('stStopped');
+ if(tp==='sensor')return v.value;
+ if(tp==='binary')return v.on?t('stHome'):t('stAway');
+ if(tp==='vacuum')return v.cleaning?t('stCleaning'):t('stIdle');
+ if(tp==='lock')return v.locked?t('stLocked'):t('stUnlocked');
+ return v.on?'on':'off';
+}
+function renderBar(){
+ var b=document.getElementById('vr-bar');
+ b.innerHTML=
+  '<button class="vr-btn'+(S.mode==='play'?' on':'')+'" data-act="mode-play">'+t('play')+'</button>'
+ +'<button class="vr-btn'+(S.mode==='edit'?' on':'')+'" data-act="mode-edit">'+t('edit')+'</button>'
+ +'<button class="vr-btn" data-act="night">'+(S.night?t('day'):t('night'))+'</button>'
+ +'<button class="vr-btn" data-act="role">'+t('current')+': '+(S.role==='admin'?t('admin'):t('user'))+' ('+t('toggle')+')</button>'
+ +'<button class="vr-btn'+(S.showLabels?' on':'')+'" data-act="labels">'+t('labels')+': '+(S.showLabels?t('show'):t('hide'))+'</button>'
+ +'<button class="vr-btn'+(musicOn?' on':'')+'" data-act="music">lofi: '+(musicOn?t('playing'):t('stopped'))+'</button>'
+ +'<button class="vr-btn" data-act="lang">'+(S.lang==='ja'?'English':'日本語')+'</button>'
+ +'<button class="vr-btn" data-act="reset">'+t('reset')+'</button>';
+}
+function renderRoom(){
+ var room=document.getElementById('vr-room');
+ room.className='vr-room '+(S.mode==='play'?'play':'edit')+(S.night?' night':'')+(S.showLabels?'':' nolabels');
+ if(S.mode==='edit'){room.style.setProperty('--px',0);room.style.setProperty('--py',0);}
+ var html='<div class="vr-scene"><div class="vr-ceil"></div><div class="vr-wall-l"></div><div class="vr-wall-r"></div>'
+  +'<div class="vr-wall-b"></div><div class="vr-floor2"></div><div class="vr-rug"></div>'
+  +'<div class="vr-pic"></div><div class="vr-garland"></div>'
+  +'<div class="dc dc-poster p1"></div><div class="dc dc-poster p2"></div><div class="dc dc-poster p3"></div>'
+  +'<div class="dc dc-clock"></div><div class="dc dc-neon">wired</div><div class="dc dc-shelf"></div>'
+  +'<div class="dc dc-hang"></div>'
+  +'<div class="dc dc-bed"><div class="dc-head"></div><div class="dc-mattress"></div><div class="dc-blanket"></div><div class="dc-pillow"></div><div class="dc-plush"></div></div>'
+  +'<div class="dc dc-desk"><div class="dc-mon m1"></div><div class="dc-mon m2"></div><div class="dc-desktop"></div><div class="dc-kb"></div><div class="dc-leg" style="left:3%"></div><div class="dc-pc"></div></div>'
+  +'<div class="dc dc-chair"></div>'
+  +'<div class="dc dc-plant pl"></div><div class="dc dc-plant pr"></div>'
+  +'<div class="dc dc-books"></div><div class="dc dc-cable"></div><div class="dc dc-snack"></div>';
+ if(S.placed.curtain&&S.allow.curtain){
+  var cp=S.placed.curtain,op=S.values.curtain.open/100*(S.night?0.2:0.34);
+  html+='<div class="vr-shaft" style="left:'+(cp.x-16)+'%;top:'+(cp.y+4)+'%;width:32%;height:62%;opacity:'+op+'"></div>';
+ }
+ html+='</div>';
+ ['star','moon'].forEach(function(id){
+  if(S.placed[id]&&S.allow[id]&&S.values[id].on){
+   var p=S.placed[id],a=0.1+S.values[id].brightness/100*0.3;
+   var col=id==='star'?'255,196,150':'190,205,255';
+   html+='<div class="vr-ambient" style="background:radial-gradient(circle at '+p.x+'% '+p.y+'%, rgba('+col+','+a+'), transparent 46%)"></div>';
+  }
+ });
+ html+='<div class="vr-objs">';
+ Object.keys(S.placed).forEach(function(id){
+  if(!S.allow[id])return;
+  var p=S.placed[id],c=cat(id);
+  var depth=0.8+p.y/100*0.5, w=p.scale*depth;
+  var cls='vr-obj'+(S.selected===id?' sel':'')+(lastGlitch===id?' glitch':'')
+    +((c.type==='vacuum'&&S.values[id].cleaning)?' cleaning':'');
+  var soft=(c.type==='cover'||c.type==='light'||c.type==='binary')?' soft':'';
+  var glow=(c.type==='light'&&S.values[id].on)
+   ?'<div class="vr-glow" style="background:radial-gradient(circle,'+SKINS[p.skin%SKINS.length].main+'66,transparent 65%)"></div>':'';
+  html+='<div class="'+cls+'" data-obj="'+id+'" data-type="'+c.type+'" style="left:'+p.x+'%;top:'+p.y+'%;width:'+w+'%;z-index:'+Math.round(p.y)+'">'
+   +glow+'<div class="vr-shadow'+soft+'" style="transform:translateX(calc(-50% + '+Math.round((p.x-50)*0.35)+'px))"></div>'
+   +'<canvas width="36" height="36" data-pixel="'+id+'"></canvas>'
+   +'<div class="vr-label">'+esc(dispLabel(id))+'<small>'+esc(status(id))+'</small></div></div>';
+ });
+ html+='</div><div class="vr-dither"></div><div class="vr-vignette"></div><div class="vr-scan"></div><div class="vr-grain"></div>';
+ room.innerHTML=html;
+ room.querySelectorAll('[data-pixel]').forEach(function(cv){drawObj(cv,cv.getAttribute('data-pixel'));});
+ bindObjects(room);
+}
+function detailHTML(){
+ var id=S.selected;
+ if(!id||!S.placed[id]||!S.allow[id])return '<div class="vr-panel"><p>'+t('pick')+'</p></div>';
+ var c=cat(id),v=S.values[id],h='<div class="vr-panel"><h4>'+esc(dispLabel(id))+' <small style="color:var(--hatch-widget-muted);font-weight:500">'+esc(c.entity)+'</small></h4>';
+ if(S.mode==='play'){
+  if(c.type==='light')h+='<div class="vr-row"><button class="vr-btn'+(v.on?' on':'')+'" data-act="toggle">'+(v.on?t('turnOff'):t('turnOn'))+'</button><span>'+t('brightness')+'</span><input type="range" min="1" max="100" value="'+v.brightness+'" data-range="brightness"><span data-val>'+v.brightness+'%</span></div>';
+  else if(c.type==='cover')h+='<div class="vr-row"><button class="vr-btn" data-act="cover-open">'+t('open')+'</button><button class="vr-btn" data-act="cover-close">'+t('close')+'</button><span>'+t('openness')+'</span><input type="range" min="0" max="100" value="'+v.open+'" data-range="open"><span data-val>'+v.open+'%</span></div>';
+  else if(c.type==='media')h+='<p>'+t('song')+'</p><div class="vr-row"><button class="vr-btn'+(v.playing?' on':'')+'" data-act="toggle">'+(v.playing?t('pause'):t('playBtn'))+'</button><span>'+t('volume')+'</span><input type="range" min="0" max="100" value="'+v.volume+'" data-range="volume"><span data-val>'+v.volume+'</span></div>';
+  else if(c.type==='sensor')h+='<p>'+t('currentValue')+': <b>'+esc(v.value)+'</b> ('+t('readOnly')+')</p>';
+  else if(c.type==='binary')h+='<p>'+(v.on?t('presenceYes'):t('presenceNo'))+' ('+t('readOnly')+')</p>';
+  else if(c.type==='vacuum')h+='<div class="vr-row"><button class="vr-btn'+(v.cleaning?' on':'')+'" data-act="toggle">'+(v.cleaning?t('returnDock'):t('startClean'))+'</button></div>';
+  else if(c.type==='lock')h+='<div class="vr-row"><button class="vr-btn'+(v.locked?' on':'')+'" data-act="toggle">'+(v.locked?t('unlock'):t('lock'))+'</button><span>'+t('lockNote')+'</span></div>';
+  else h+='<div class="vr-row"><button class="vr-btn'+(v.on?' on':'')+'" data-act="toggle">'+(v.on?t('toOff'):t('toOn'))+'</button></div>';
+ }else{
+  var p=S.placed[id];
+  h+='<div class="vr-row"><span>'+t('size')+'</span><input type="range" min="9" max="32" value="'+p.scale+'" data-range="scale"><span data-val>'+p.scale+'</span></div>'
+   +'<div class="vr-row"><span>'+t('name')+'</span><input type="text" value="'+esc(dispLabel(id))+'" data-label maxlength="20">'
+   +'<button class="vr-btn" data-act="skin">'+t('color')+'</button>'
+   +'<button class="vr-btn" data-act="remove">'+t('remove')+'</button></div>'
+   +'<p>'+t('dragHint')+'</p>';
+ }
+ return h+'</div>';
+}
+function paletteHTML(){
+ if(S.mode!=='edit')return '';
+ var items=CATALOG.filter(function(c){return S.allow[c.id]&&!S.placed[c.id];});
+ var h='<div class="vr-panel"><h4>'+t('palette')+'</h4>';
+ if(!items.length)h+='<p>'+t('paletteEmpty')+'</p>';
+ else h+='<div class="vr-row">'+items.map(function(c){
+   return '<button class="vr-btn" data-add="'+c.id+'">＋ '+esc(entName(c))+'</button>';
+ }).join('')+'</div>';
+ return h+'</div>';
+}
+function adminHTML(){
+ if(S.role!=='admin')
+  return '<div class="vr-panel"><h4>'+t('adminLocked')+'</h4><p>'+t('adminLockedBody')+'</p></div>';
+ var h='<div class="vr-panel"><h4>'+t('adminTitle')+'</h4><div class="vr-admin">';
+ CATALOG.forEach(function(c){
+  h+='<button class="vr-btn'+(S.allow[c.id]?' on':'')+'" data-allow="'+c.id+'">'
+   +(S.allow[c.id]?t('allowed'):t('notAllowed'))+' — '+esc(entName(c))+'<small>'+esc(c.entity)+'</small></button>';
+ });
+ return h+'</div><p>'+t('adminNote')+'</p></div>';
+}
+function renderPanels(){
+ document.getElementById('vr-panels').innerHTML=detailHTML()+paletteHTML()+adminHTML();
+ bindPanels();
+}
+function renderAll(){renderBar();renderRoom();renderPanels();bindBar();document.getElementById('vr-note').textContent=t('note');}
+function primary(id){
+ var c=cat(id),v=S.values[id];
+ if(c.type==='light'||c.type==='switch')v.on=!v.on;
+ else if(c.type==='cover')v.open=v.open>50?0:100;
+ else if(c.type==='media')v.playing=!v.playing;
+ else if(c.type==='vacuum')v.cleaning=!v.cleaning;
+ else if(c.type==='lock')v.locked=!v.locked;
+ lastGlitch=id;setTimeout(function(){lastGlitch=null;},600);
+}
+function bindBar(){
+ document.querySelectorAll('#vr-bar [data-act]').forEach(function(el){
+  el.addEventListener('click',function(){
+   var a=el.getAttribute('data-act');
+   if(a==='mode-play')S.mode='play';
+   else if(a==='mode-edit')S.mode='edit';
+   else if(a==='night')S.night=!S.night;
+   else if(a==='role')S.role=S.role==='admin'?'user':'admin';
+   else if(a==='labels')S.showLabels=!S.showLabels;
+   else if(a==='lang')S.lang=S.lang==='ja'?'en':'ja';
+   else if(a==='music'){toggleMusic();renderBar();bindBar();return;}
+   else if(a==='reset'){var keepLang=S.lang;S=clone(DEFAULTS);S.lang=keepLang;}
+   commit();
+  });
+ });
+}
+function bindObjects(room){
+ room.querySelectorAll('[data-obj]').forEach(function(el){
+  var id=el.getAttribute('data-obj'),dragging=false,moved=false,sx=0,sy=0;
+  el.addEventListener('pointerdown',function(ev){
+   if(S.mode!=='edit')return;
+   dragging=true;moved=false;sx=ev.clientX;sy=ev.clientY;
+   el.setPointerCapture(ev.pointerId);ev.preventDefault();
+  });
+  el.addEventListener('pointermove',function(ev){
+   if(!dragging)return;
+   if(Math.abs(ev.clientX-sx)+Math.abs(ev.clientY-sy)>4)moved=true;
+   if(!moved)return;
+   var r=room.getBoundingClientRect();
+   var x=Math.min(94,Math.max(6,(ev.clientX-r.left)/r.width*100));
+   var y=Math.min(92,Math.max(10,(ev.clientY-r.top)/r.height*100));
+   S.placed[id].x=Math.round(x*10)/10;S.placed[id].y=Math.round(y*10)/10;
+   el.style.left=x+'%';el.style.top=y+'%';
+   el.style.width=(S.placed[id].scale*(0.8+y/100*0.5))+'%';
+   el.style.zIndex=Math.round(y);
+  });
+  el.addEventListener('pointerup',function(){
+   if(!dragging)return;dragging=false;
+   S.selected=id;commit();
+  });
+  el.addEventListener('click',function(){
+   if(S.mode==='edit')return;
+   S.selected=id;primary(id);commit();
+  });
+ });
+}
+function bindPanels(){
+ var root=document.getElementById('vr-panels');
+ root.querySelectorAll('[data-act]').forEach(function(el){
+  el.addEventListener('click',function(){
+   var a=el.getAttribute('data-act'),id=S.selected;
+   if(a==='toggle')primary(id);
+   else if(a==='cover-open')S.values[id].open=100;
+   else if(a==='cover-close')S.values[id].open=0;
+   else if(a==='skin')S.placed[id].skin=(S.placed[id].skin+1)%SKINS.length;
+   else if(a==='remove'){delete S.placed[id];S.selected=null;}
+   commit();
+  });
+ });
+ root.querySelectorAll('[data-add]').forEach(function(el){
+  el.addEventListener('click',function(){
+   var id=el.getAttribute('data-add'),c=cat(id);
+   S.placed[id]={x:50,y:50,scale:17,skin:Math.floor(Math.random()*SKINS.length),label:c.name};
+   S.selected=id;commit();
+  });
+ });
+ root.querySelectorAll('[data-allow]').forEach(function(el){
+  el.addEventListener('click',function(){
+   if(S.role!=='admin')return;
+   var id=el.getAttribute('data-allow');
+   S.allow[id]=!S.allow[id];
+   if(!S.allow[id]&&S.selected===id)S.selected=null;
+   commit();
+  });
+ });
+ root.querySelectorAll('[data-range]').forEach(function(el){
+  el.addEventListener('input',function(){
+   var k=el.getAttribute('data-range'),id=S.selected,val=Number(el.value);
+   if(k==='scale')S.placed[id].scale=val;else S.values[id][k]=val;
+   var out=el.parentNode.querySelector('[data-val]');
+   if(out)out.textContent=(k==='brightness'||k==='open')?val+'%':val;
+   commit(false);renderRoom();
+  });
+ });
+ var label=root.querySelector('[data-label]');
+ if(label)label.addEventListener('input',function(){
+  S.placed[S.selected].label=label.value;commit(false);renderRoom();
+ });
+}
+var AC=null,master=null,rainGain=null,musicOn=false,musicTimer=null,musicStep=0;
+var CHORDS=[[220,261.63,329.63,392],[174.61,220,261.63,329.63],[261.63,329.63,392,493.88],[196,246.94,293.66,392]];
+var ROOTS=[110,87.31,130.81,98];
+var PENTA=[440,523.25,587.33,659.25,783.99];
+var MEL=[0,-1,2,-1,3,2,-1,1];
+function note(freq,type,dur,vol,when,cutoff){
+ var o=AC.createOscillator(),g=AC.createGain(),f=AC.createBiquadFilter();
+ o.type=type;o.frequency.value=freq;f.type='lowpass';f.frequency.value=cutoff||2400;
+ g.gain.setValueAtTime(0,when);
+ g.gain.linearRampToValueAtTime(vol,when+0.02);
+ g.gain.exponentialRampToValueAtTime(0.0001,when+dur);
+ o.connect(f);f.connect(g);g.connect(master);
+ o.start(when);o.stop(when+dur+0.05);
+}
+function hat(when,vol){
+ var len=AC.sampleRate*0.05,buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);
+ for(var i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);
+ var src=AC.createBufferSource();src.buffer=buf;
+ var f=AC.createBiquadFilter();f.type='highpass';f.frequency.value=6000;
+ var g=AC.createGain();g.gain.value=vol;
+ src.connect(f);f.connect(g);g.connect(master);src.start(when);
+}
+function playStep(){
+ var bar=Math.floor(musicStep/8)%4,s=musicStep%8;
+ var when=AC.currentTime+0.03+(s%2===1?0.055:0);
+ if(S.values.star&&S.values.star.on&&s===0)
+  CHORDS[bar].forEach(function(fr){note(fr,'triangle',3.4,0.05,when,1400);});
+ if(S.values.tv&&S.values.tv.playing&&(s===0||s===3||s===6))
+  note(ROOTS[bar]*(s===6?1.5:1),'sine',0.55,0.16,when,500);
+ if(S.values.candy&&S.values.candy.on){
+  var m=MEL[(s+bar)%8];
+  if(m>=0)note(PENTA[m],'square',0.32,0.028,when,2200);
+ }
+ if(S.values.ghost&&S.values.ghost.on&&s===4)
+  note(CHORDS[bar][2]*2,'sine',1.6,0.045,when,3000);
+ if(s%2===0)hat(when,0.018);
+ if(rainGain){
+  var target=(S.placed.curtain&&S.allow.curtain)?S.values.curtain.open/100*0.05:0;
+  rainGain.gain.setTargetAtTime(target,AC.currentTime,0.4);
+ }
+ musicStep++;
+}
+function toggleMusic(){
+ if(!AC){
+  var Ctx=window.AudioContext||window.webkitAudioContext;
+  if(!Ctx)return;
+  AC=new Ctx();master=AC.createGain();master.gain.value=0.16;master.connect(AC.destination);
+  var len=AC.sampleRate*2,buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0),last=0;
+  for(var i=0;i<len;i++){var w=Math.random()*2-1;last=(last+0.03*w)/1.03;d[i]=last*3.2;}
+  var src=AC.createBufferSource();src.buffer=buf;src.loop=true;
+  var f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=750;
+  rainGain=AC.createGain();rainGain.gain.value=0;
+  src.connect(f);f.connect(rainGain);rainGain.connect(master);src.start();
+ }
+ if(musicOn){
+  musicOn=false;clearInterval(musicTimer);AC.suspend();
+ }else{
+  musicOn=true;AC.resume();musicStep=0;playStep();
+  musicTimer=setInterval(playStep,60/72/2*1000);
+ }
+}
+renderAll();
+var roomEl=document.getElementById('vr-room');
+roomEl.addEventListener('pointermove',function(ev){
+ if(S.mode!=='play')return;
+ var r=roomEl.getBoundingClientRect();
+ roomEl.style.setProperty('--px',((ev.clientX-r.left)/r.width-0.5).toFixed(3));
+ roomEl.style.setProperty('--py',((ev.clientY-r.top)/r.height-0.5).toFixed(3));
+});
+roomEl.addEventListener('pointerleave',function(){
+ roomEl.style.setProperty('--px',0);roomEl.style.setProperty('--py',0);
+});
+})();
+</script>
+</div>
+
+</body>
+</html>

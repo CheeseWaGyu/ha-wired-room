@@ -1,0 +1,856 @@
+/* wired_room フロントエンド（実データ版）。
+   見た目・操作感は mock.html v4 を維持し、状態は /api/space から取る。
+   URL はすべて相対（Ingress 配下でもそのまま動く）。 */
+(function () {
+'use strict';
+var SKINS = window.WiredArt.SKINS;
+var STR = window.WiredArt.STR;
+var EXTRA = {
+  ja: {
+    noteReal: 'lofi再生中は、点灯中のライト=コード / 再生中のメディア=ベース / onのスイッチ=メロディ / 在室=ベル / カーテン開度=雨音、として部屋の状態が音楽レイヤーになります。',
+    demoBadge: '（デモ用フェイクHAで動作中）',
+    emptyAdmin: 'まだ何も置かれていません。下の「境界」からエンティティを追加してください。',
+    emptyUser: 'まだ何も置かれていません。管理者がエンティティを追加すると、ここに現れます。',
+    catalog: 'エンティティを選ぶ', searchPh: '名前・entity_idで検索',
+    add: '追加', blockedDomain: '境界に入れられないドメイン',
+    allowList: '利用できるエンティティ', modeRead: '読み取り専用', modeControl: '操作可',
+    confirmLabel: '確認あり', confirmOff: '確認なし', removeAllow: '外す',
+    readOnlyNote: 'このエンティティは読み取り専用です。',
+    confirmAction: '本当に操作しますか？', variant: '姿を変える',
+    temperature: '設定温度', percentage: '風量', value: '値', option: '選択',
+    press: '押す', fanOn: '回す', fanOff: '止める',
+    devAsUser: '一般ユーザーとして見る', devAsAdmin: '管理者として見る',
+    loadError: '読み込みに失敗しました。再読み込みしてください。',
+    currentTemp: '現在'
+  },
+  en: {
+    noteReal: 'While lofi plays, room states become music layers: lights on = chords, media playing = bass, switches on = melody, presence = bell, curtain openness = rain.',
+    demoBadge: '(running on the demo fake HA)',
+    emptyAdmin: 'Nothing placed yet. Add entities from the boundary panel below.',
+    emptyUser: 'Nothing placed yet. Objects appear here once an admin adds entities.',
+    catalog: 'Choose entities', searchPh: 'Search by name or entity_id',
+    add: 'Add', blockedDomain: 'domain not allowed in the space',
+    allowList: 'Allowed entities', modeRead: 'read-only', modeControl: 'controllable',
+    confirmLabel: 'confirm', confirmOff: 'no confirm', removeAllow: 'Remove',
+    readOnlyNote: 'This entity is read-only in this space.',
+    confirmAction: 'Really do this?', variant: 'Change form',
+    temperature: 'Target temp', percentage: 'Fan speed', value: 'Value', option: 'Option',
+    press: 'Press', fanOn: 'Start', fanOff: 'Stop',
+    devAsUser: 'View as regular user', devAsAdmin: 'View as admin',
+    loadError: 'Failed to load. Please reload.',
+    currentTemp: 'now'
+  }
+};
+['ja', 'en'].forEach(function (l) {
+  Object.keys(EXTRA[l]).forEach(function (k) { STR[l][k] = EXTRA[l][k]; });
+});
+
+var prefs = { mode: 'play', night: true, showLabels: true, lang: 'ja', selected: null };
+try {
+  var saved = JSON.parse(localStorage.getItem('wired-room-prefs') || 'null');
+  if (saved) Object.keys(prefs).forEach(function (k) {
+    if (saved[k] !== undefined) prefs[k] = saved[k];
+  });
+} catch (e) { /* localStorage 不可でも動く */ }
+function savePrefs() {
+  try { localStorage.setItem('wired-room-prefs', JSON.stringify(prefs)); } catch (e) {}
+}
+function t(k) { return (STR[prefs.lang] && STR[prefs.lang][k]) || STR.ja[k] || k; }
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
+var D = { allowlist: [], objects: [], entities: {}, me: null };
+var catalog = null;
+var catalogQuery = '';
+var lastGlitch = null;
+var dragging = false;
+var AS = null;
+try { AS = new URLSearchParams(location.search).get('as'); } catch (e) {}
+
+function api(path, opts) {
+  opts = opts || {};
+  var url = path + (AS ? '?as=' + encodeURIComponent(AS) : '');
+  var init = { method: opts.method || 'GET', headers: {} };
+  if (opts.body !== undefined) {
+    init.headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(opts.body);
+  }
+  return fetch(url, init).then(function (res) {
+    return res.json().catch(function () { return {}; }).then(function (data) {
+      if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      return data;
+    });
+  });
+}
+
+function entryOf(eid) {
+  for (var i = 0; i < D.allowlist.length; i++)
+    if (D.allowlist[i].entity_id === eid) return D.allowlist[i];
+  return null;
+}
+function objectOf(eid) {
+  for (var i = 0; i < D.objects.length; i++)
+    if (D.objects[i].entity_id === eid) return D.objects[i];
+  return null;
+}
+function kindOf(entity, obj) {
+  var d = entity.domain, v = (obj && obj.variant) || '';
+  if (d === 'light') return v === 'moon' ? 'moon' : 'star';
+  if (d === 'cover') return 'cover';
+  if (d === 'media_player') return 'media';
+  if (d === 'sensor' || d === 'number' || d === 'select') return 'sensor';
+  if (d === 'binary_sensor') return 'binary';
+  if (d === 'vacuum') return 'vacuum';
+  if (d === 'lock') return 'lock';
+  if (d === 'climate' || d === 'fan') return 'fan';
+  return v === 'sleep' ? 'sleep' : 'candy'; // switch / input_boolean / script / button
+}
+function viewOf(entity) {
+  var a = entity.attributes || {}, s = entity.state;
+  var v = { on: s === 'on', state: s };
+  v.brightness = a.brightness != null ? Math.round(a.brightness / 255 * 100)
+    : (s === 'on' ? 100 : 0);
+  v.open = a.current_position != null ? a.current_position : (s === 'open' ? 100 : 0);
+  v.playing = s === 'playing';
+  v.volume = Math.round((a.volume_level || 0) * 100);
+  v.title = a.media_title || '';
+  v.value = s + (a.unit_of_measurement ? ' ' + a.unit_of_measurement : '');
+  v.cleaning = s === 'cleaning';
+  v.locked = s === 'locked';
+  v.percentage = a.percentage != null ? a.percentage : (s === 'on' ? 50 : 0);
+  if (entity.domain === 'fan') v.on = s === 'on';
+  if (entity.domain === 'climate') {
+    v.on = s !== 'off' && s !== 'unavailable';
+    v.currentTemp = a.current_temperature;
+    v.targetTemp = a.temperature;
+  }
+  return v;
+}
+function statusOf(entity, v) {
+  var d = entity.domain;
+  if (entity.state === 'unavailable') return 'unavailable';
+  if (d === 'light') return v.on ? ('on・' + v.brightness + '%') : 'off';
+  if (d === 'cover') return t('stOpen') + v.open + '%';
+  if (d === 'media_player') return v.playing ? t('stPlaying') : t('stStopped');
+  if (d === 'sensor' || d === 'number' || d === 'select') return v.value;
+  if (d === 'binary_sensor') return v.on ? t('stHome') : t('stAway');
+  if (d === 'vacuum') return v.cleaning ? t('stCleaning') : t('stIdle');
+  if (d === 'lock') return v.locked ? t('stLocked') : t('stUnlocked');
+  if (d === 'climate') return v.currentTemp != null ? (v.currentTemp + '℃') : entity.state;
+  if (d === 'fan') return v.on ? (v.percentage + '%') : 'off';
+  return v.on ? 'on' : 'off';
+}
+function dispLabel(obj, entity) {
+  return obj.label || entity.name || obj.entity_id;
+}
+
+/* ---------- 操作 ---------- */
+var actionTimers = {};
+function doAction(eid, action, params, skipConfirm) {
+  var entry = entryOf(eid);
+  if (!entry || entry.mode !== 'control') return Promise.resolve();
+  if (entry.confirm && !skipConfirm) {
+    var ent = D.entities[eid];
+    if (!window.confirm(t('confirmAction') + '\n' + (ent ? ent.name : eid))) {
+      renderAll();
+      return Promise.resolve();
+    }
+  }
+  lastGlitch = eid;
+  setTimeout(function () { lastGlitch = null; }, 600);
+  return api('api/action', {
+    method: 'POST',
+    body: { entity_id: eid, action: action, params: params || {}, confirmed: true }
+  }).then(function (res) {
+    if (res.entity) D.entities[eid] = res.entity;
+    renderRoom(); renderPanels();
+  }).catch(function (err) {
+    window.alert(String(err.message || err));
+    refresh();
+  });
+}
+function debouncedAction(eid, action, params) {
+  var key = eid + ':' + action;
+  clearTimeout(actionTimers[key]);
+  actionTimers[key] = setTimeout(function () {
+    doAction(eid, action, params, true);
+  }, 500);
+}
+function primary(eid) {
+  var ent = D.entities[eid];
+  if (!ent) return;
+  var v = viewOf(ent), d = ent.domain;
+  if (d === 'light' || d === 'switch' || d === 'input_boolean' || d === 'fan')
+    doAction(eid, 'toggle');
+  else if (d === 'cover') doAction(eid, v.open > 50 ? 'close' : 'open');
+  else if (d === 'media_player') doAction(eid, 'play_pause');
+  else if (d === 'vacuum') doAction(eid, v.cleaning ? 'return' : 'start');
+  else if (d === 'lock') doAction(eid, v.locked ? 'unlock' : 'lock');
+  else if (d === 'script' || d === 'button') doAction(eid, 'press');
+}
+
+/* ---------- 保存 ---------- */
+var objectsTimer = null;
+function saveObjects() {
+  clearTimeout(objectsTimer);
+  objectsTimer = setTimeout(function () {
+    api('api/objects', { method: 'PUT', body: { objects: D.objects } })
+      .then(function (space) { adoptSpace(space, false); })
+      .catch(function (err) { window.alert(String(err.message || err)); refresh(); });
+  }, 500);
+}
+function saveAllowlist(entries) {
+  return api('api/allowlist', { method: 'PUT', body: { entries: entries } })
+    .then(function (space) { adoptSpace(space, true); })
+    .catch(function (err) { window.alert(String(err.message || err)); refresh(); });
+}
+function adoptSpace(space, render) {
+  D.allowlist = space.allowlist || [];
+  D.objects = space.objects || [];
+  D.entities = space.entities || {};
+  if (space.me) D.me = space.me;
+  if (render) renderAll();
+}
+function refresh() {
+  return api('api/space').then(function (space) {
+    adoptSpace(space, false);
+    renderAll();
+  });
+}
+
+/* ---------- 描画 ---------- */
+function renderBar() {
+  var me = D.me || {};
+  var role = me.is_admin ? t('admin') : t('user');
+  var devLink = '';
+  if (me.dev) {
+    devLink = me.is_admin
+      ? '<a class="vr-btn" href="?as=user">' + t('devAsUser') + '</a>'
+      : '<a class="vr-btn" href="?">' + t('devAsAdmin') + '</a>';
+  }
+  document.getElementById('vr-bar').innerHTML =
+    '<button class="vr-btn' + (prefs.mode === 'play' ? ' on' : '') + '" data-act="mode-play">' + t('play') + '</button>'
+    + '<button class="vr-btn' + (prefs.mode === 'edit' ? ' on' : '') + '" data-act="mode-edit">' + t('edit') + '</button>'
+    + '<button class="vr-btn" data-act="night">' + (prefs.night ? t('day') : t('night')) + '</button>'
+    + '<span class="vr-btn" style="cursor:default">' + esc(me.display_name || me.name || '') + '（' + role + '）</span>'
+    + devLink
+    + '<button class="vr-btn' + (prefs.showLabels ? ' on' : '') + '" data-act="labels">' + t('labels') + ': ' + (prefs.showLabels ? t('show') : t('hide')) + '</button>'
+    + '<button class="vr-btn' + (musicOn ? ' on' : '') + '" data-act="music">lofi: ' + (musicOn ? t('playing') : t('stopped')) + '</button>'
+    + '<button class="vr-btn" data-act="lang">' + (prefs.lang === 'ja' ? 'English' : '日本語') + '</button>';
+  bindBar();
+}
+
+var SCENE =
+  '<div class="vr-scene"><div class="vr-ceil"></div><div class="vr-wall-l"></div><div class="vr-wall-r"></div>'
+  + '<div class="vr-wall-b"></div><div class="vr-floor2"></div><div class="vr-rug"></div>'
+  + '<div class="vr-pic"></div><div class="vr-garland"></div>'
+  + '<div class="dc dc-poster p1"></div><div class="dc dc-poster p2"></div><div class="dc dc-poster p3"></div>'
+  + '<div class="dc dc-clock"></div><div class="dc dc-neon">wired</div><div class="dc dc-shelf"></div>'
+  + '<div class="dc dc-hang"></div>'
+  + '<div class="dc dc-bed"><div class="dc-head"></div><div class="dc-mattress"></div><div class="dc-blanket"></div><div class="dc-pillow"></div><div class="dc-plush"></div></div>'
+  + '<div class="dc dc-desk"><div class="dc-mon m1"></div><div class="dc-mon m2"></div><div class="dc-desktop"></div><div class="dc-kb"></div><div class="dc-leg" style="left:3%"></div><div class="dc-pc"></div></div>'
+  + '<div class="dc dc-chair"></div>'
+  + '<div class="dc dc-plant pl"></div><div class="dc dc-plant pr"></div>'
+  + '<div class="dc dc-books"></div><div class="dc dc-cable"></div><div class="dc dc-snack"></div>';
+
+function renderRoom() {
+  var room = document.getElementById('vr-room');
+  room.className = 'vr-room ' + (prefs.mode === 'play' ? 'play' : 'edit')
+    + (prefs.night ? ' night' : '') + (prefs.showLabels ? '' : ' nolabels');
+  if (prefs.mode === 'edit') {
+    room.style.setProperty('--px', 0);
+    room.style.setProperty('--py', 0);
+  }
+  var html = SCENE;
+  var coverObj = null;
+  D.objects.forEach(function (o) {
+    var e = D.entities[o.entity_id];
+    if (e && e.domain === 'cover' && !coverObj) coverObj = o;
+  });
+  if (coverObj) {
+    var cv = viewOf(D.entities[coverObj.entity_id]);
+    var op = cv.open / 100 * (prefs.night ? 0.2 : 0.34);
+    html += '<div class="vr-shaft" style="left:' + (coverObj.x - 16) + '%;top:'
+      + (coverObj.y + 4) + '%;width:32%;height:62%;opacity:' + op + '"></div>';
+  }
+  html += '</div>';
+  D.objects.forEach(function (o) {
+    var e = D.entities[o.entity_id];
+    if (!e || e.domain !== 'light') return;
+    var v = viewOf(e);
+    if (!v.on) return;
+    var a = 0.1 + v.brightness / 100 * 0.3;
+    var col = kindOf(e, o) === 'moon' ? '190,205,255' : '255,196,150';
+    html += '<div class="vr-ambient" style="background:radial-gradient(circle at '
+      + o.x + '% ' + o.y + '%, rgba(' + col + ',' + a + '), transparent 46%)"></div>';
+  });
+  html += '<div class="vr-objs">';
+  D.objects.forEach(function (o) {
+    var e = D.entities[o.entity_id];
+    if (!e) return;
+    var v = viewOf(e), kind = kindOf(e, o);
+    var w = o.scale * (0.8 + o.y / 100 * 0.5);
+    var cls = 'vr-obj' + (prefs.selected === o.entity_id ? ' sel' : '')
+      + (lastGlitch === o.entity_id ? ' glitch' : '')
+      + ((e.domain === 'vacuum' && v.cleaning) ? ' cleaning' : '');
+    var soft = (kind === 'cover' || kind === 'star' || kind === 'moon' || kind === 'binary')
+      ? ' soft' : '';
+    var glow = (e.domain === 'light' && v.on)
+      ? '<div class="vr-glow" style="background:radial-gradient(circle,'
+        + SKINS[o.skin % SKINS.length].main + '66,transparent 65%)"></div>' : '';
+    html += '<div class="' + cls + '" data-obj="' + esc(o.entity_id)
+      + '" data-type="' + kind + '" style="left:' + o.x + '%;top:' + o.y
+      + '%;width:' + w + '%;z-index:' + Math.round(o.y) + '">'
+      + glow + '<div class="vr-shadow' + soft + '" style="transform:translateX(calc(-50% + '
+      + Math.round((o.x - 50) * 0.35) + 'px))"></div>'
+      + '<canvas width="36" height="36" data-pixel="' + esc(o.entity_id) + '"></canvas>'
+      + '<div class="vr-label">' + esc(dispLabel(o, e)) + '<small>'
+      + esc(statusOf(e, v)) + '</small></div></div>';
+  });
+  html += '</div>';
+  if (!D.objects.length) {
+    html += '<div class="vr-empty">'
+      + t(D.me && D.me.is_admin ? 'emptyAdmin' : 'emptyUser') + '</div>';
+  }
+  html += '<div class="vr-dither"></div><div class="vr-vignette"></div>'
+    + '<div class="vr-scan"></div><div class="vr-grain"></div>';
+  room.innerHTML = html;
+  room.querySelectorAll('[data-pixel]').forEach(function (cv) {
+    var eid = cv.getAttribute('data-pixel');
+    var o = objectOf(eid), e = D.entities[eid];
+    if (o && e) window.WiredArt.drawObj(cv, kindOf(e, o), viewOf(e), o.skin, prefs.night);
+  });
+  bindObjects(room);
+}
+
+function detailHTML() {
+  var eid = prefs.selected;
+  var obj = eid && objectOf(eid), ent = eid && D.entities[eid];
+  if (!obj || !ent) return '<div class="vr-panel"><p>' + t('pick') + '</p></div>';
+  var entry = entryOf(eid) || { mode: 'read', confirm: false };
+  var ro = entry.mode !== 'control';
+  var dis = ro ? ' disabled' : '';
+  var v = viewOf(ent), d = ent.domain, a = ent.attributes || {};
+  var h = '<div class="vr-panel"><h4>' + esc(dispLabel(obj, ent))
+    + ' <small style="color:var(--hatch-widget-muted);font-weight:500">'
+    + esc(eid) + '</small></h4>';
+  if (prefs.mode === 'play') {
+    if (ro) h += '<p>' + t('readOnlyNote') + '</p>';
+    if (d === 'light') {
+      h += '<div class="vr-row"><button class="vr-btn' + (v.on ? ' on' : '')
+        + '" data-act="toggle"' + dis + '>' + (v.on ? t('turnOff') : t('turnOn'))
+        + '</button><span>' + t('brightness') + '</span>'
+        + '<input type="range" min="1" max="100" value="' + v.brightness
+        + '" data-range="brightness"' + dis + '><span data-val>' + v.brightness + '%</span></div>';
+    } else if (d === 'cover') {
+      h += '<div class="vr-row"><button class="vr-btn" data-act="cover-open"' + dis + '>'
+        + t('open') + '</button><button class="vr-btn" data-act="cover-close"' + dis + '>'
+        + t('close') + '</button><span>' + t('openness') + '</span>'
+        + '<input type="range" min="0" max="100" value="' + v.open
+        + '" data-range="open"' + dis + '><span data-val>' + v.open + '%</span></div>';
+    } else if (d === 'media_player') {
+      h += (v.title ? '<p>♪ ' + esc(v.title) + '</p>' : '')
+        + '<div class="vr-row"><button class="vr-btn' + (v.playing ? ' on' : '')
+        + '" data-act="toggle"' + dis + '>' + (v.playing ? t('pause') : t('playBtn'))
+        + '</button><span>' + t('volume') + '</span>'
+        + '<input type="range" min="0" max="100" value="' + v.volume
+        + '" data-range="volume"' + dis + '><span data-val>' + v.volume + '</span></div>';
+    } else if (d === 'sensor') {
+      h += '<p>' + t('currentValue') + ': <b>' + esc(v.value) + '</b> ('
+        + t('readOnly') + ')</p>';
+    } else if (d === 'binary_sensor') {
+      h += '<p>' + (v.on ? t('presenceYes') : t('presenceNo')) + ' ('
+        + t('readOnly') + ')</p>';
+    } else if (d === 'vacuum') {
+      h += '<div class="vr-row"><button class="vr-btn' + (v.cleaning ? ' on' : '')
+        + '" data-act="toggle"' + dis + '>'
+        + (v.cleaning ? t('returnDock') : t('startClean')) + '</button></div>';
+    } else if (d === 'lock') {
+      h += '<div class="vr-row"><button class="vr-btn' + (v.locked ? ' on' : '')
+        + '" data-act="toggle"' + dis + '>' + (v.locked ? t('unlock') : t('lock'))
+        + '</button></div>';
+    } else if (d === 'climate') {
+      var min = a.min_temp != null ? a.min_temp : 16;
+      var max = a.max_temp != null ? a.max_temp : 30;
+      var step = a.target_temp_step || 0.5;
+      h += '<p>' + t('currentTemp') + ': <b>'
+        + (v.currentTemp != null ? v.currentTemp + '℃' : '-') + '</b></p>'
+        + '<div class="vr-row"><span>' + t('temperature') + '</span>'
+        + '<input type="range" min="' + min + '" max="' + max + '" step="' + step
+        + '" value="' + (v.targetTemp != null ? v.targetTemp : 22)
+        + '" data-range="temperature"' + dis + '><span data-val>'
+        + (v.targetTemp != null ? v.targetTemp : 22) + '℃</span></div>';
+    } else if (d === 'fan') {
+      h += '<div class="vr-row"><button class="vr-btn' + (v.on ? ' on' : '')
+        + '" data-act="toggle"' + dis + '>' + (v.on ? t('fanOff') : t('fanOn'))
+        + '</button><span>' + t('percentage') + '</span>'
+        + '<input type="range" min="0" max="100" value="' + v.percentage
+        + '" data-range="percentage"' + dis + '><span data-val>' + v.percentage + '%</span></div>';
+    } else if (d === 'number') {
+      h += '<div class="vr-row"><span>' + t('value') + '</span>'
+        + '<input type="range" min="' + (a.min != null ? a.min : 0)
+        + '" max="' + (a.max != null ? a.max : 100)
+        + '" step="' + (a.step || 1) + '" value="' + esc(ent.state)
+        + '" data-range="value"' + dis + '><span data-val>' + esc(v.value) + '</span></div>';
+    } else if (d === 'select') {
+      var opts = (a.options || []).map(function (o) {
+        return '<option value="' + esc(o) + '"'
+          + (o === ent.state ? ' selected' : '') + '>' + esc(o) + '</option>';
+      }).join('');
+      h += '<div class="vr-row"><span>' + t('option') + '</span>'
+        + '<select data-select="option"' + dis + '>' + opts + '</select></div>';
+    } else if (d === 'script' || d === 'button') {
+      h += '<div class="vr-row"><button class="vr-btn" data-act="press"' + dis + '>'
+        + t('press') + '</button></div>';
+    } else {
+      h += '<div class="vr-row"><button class="vr-btn' + (v.on ? ' on' : '')
+        + '" data-act="toggle"' + dis + '>' + (v.on ? t('toOff') : t('toOn'))
+        + '</button></div>';
+    }
+  } else {
+    var hasVariant = (d === 'light' || d === 'switch' || d === 'input_boolean'
+      || d === 'script' || d === 'button');
+    h += '<div class="vr-row"><span>' + t('size') + '</span>'
+      + '<input type="range" min="9" max="32" value="' + obj.scale
+      + '" data-range="scale"><span data-val>' + obj.scale + '</span></div>'
+      + '<div class="vr-row"><span>' + t('name') + '</span>'
+      + '<input type="text" value="' + esc(obj.label) + '" placeholder="'
+      + esc(ent.name) + '" data-label maxlength="20">'
+      + '<button class="vr-btn" data-act="skin">' + t('color') + '</button>'
+      + (hasVariant ? '<button class="vr-btn" data-act="variant">' + t('variant') + '</button>' : '')
+      + '<button class="vr-btn" data-act="remove">' + t('remove') + '</button></div>'
+      + '<p>' + t('dragHint') + '</p>';
+  }
+  return h + '</div>';
+}
+
+function paletteHTML() {
+  if (prefs.mode !== 'edit') return '';
+  var placed = {};
+  D.objects.forEach(function (o) { placed[o.entity_id] = true; });
+  var items = D.allowlist.filter(function (e) { return !placed[e.entity_id]; });
+  var h = '<div class="vr-panel"><h4>' + t('palette') + '</h4>';
+  if (!items.length) h += '<p>' + t('paletteEmpty') + '</p>';
+  else h += '<div class="vr-row">' + items.map(function (e) {
+    var ent = D.entities[e.entity_id];
+    return '<button class="vr-btn" data-add="' + esc(e.entity_id) + '">＋ '
+      + esc(ent ? ent.name : e.entity_id) + '</button>';
+  }).join('') + '</div>';
+  return h + '</div>';
+}
+
+function adminHTML() {
+  if (!D.me || !D.me.is_admin) {
+    return '<div class="vr-panel"><h4>' + t('adminLocked') + '</h4><p>'
+      + t('adminLockedBody') + '</p></div>';
+  }
+  var h = '<div class="vr-panel"><h4>' + t('adminTitle') + '</h4>';
+  h += '<h4 style="margin-top:8px">' + t('allowList') + '</h4>';
+  if (!D.allowlist.length) h += '<p>' + t('paletteEmpty') + '</p>';
+  h += '<div class="vr-catalog">' + D.allowlist.map(function (e) {
+    var ent = D.entities[e.entity_id];
+    return '<div class="vr-cat-row"><div class="grow">' + esc(ent ? ent.name : e.entity_id)
+      + '<small>' + esc(e.entity_id) + '</small></div>'
+      + '<button class="vr-btn small" data-allow-mode="' + esc(e.entity_id) + '">'
+      + (e.mode === 'control' ? t('modeControl') : t('modeRead')) + '</button>'
+      + '<button class="vr-btn small' + (e.confirm ? ' on' : '') + '" data-allow-confirm="'
+      + esc(e.entity_id) + '"' + (ent && ent.domain === 'lock' ? ' disabled' : '') + '>'
+      + (e.confirm ? t('confirmLabel') : t('confirmOff')) + '</button>'
+      + '<button class="vr-btn small" data-allow-remove="' + esc(e.entity_id) + '">'
+      + t('removeAllow') + '</button></div>';
+  }).join('') + '</div>';
+  h += '<h4 style="margin-top:10px">' + t('catalog') + '</h4>'
+    + '<div class="vr-row"><input class="vr-search" id="vr-search" type="text" placeholder="'
+    + t('searchPh') + '" value="' + esc(catalogQuery) + '"></div>';
+  if (catalog === null) {
+    h += '<p>…</p>';
+    fetchCatalog();
+  } else {
+    var q = catalogQuery.toLowerCase();
+    var rows = catalog.filter(function (c) {
+      if (entryOf(c.entity_id)) return false;
+      return !q || c.entity_id.toLowerCase().indexOf(q) >= 0
+        || (c.name || '').toLowerCase().indexOf(q) >= 0;
+    }).slice(0, 80);
+    h += '<div class="vr-catalog">' + rows.map(function (c) {
+      var blocked = !c.allowed_domain;
+      return '<div class="vr-cat-row' + (blocked ? ' blocked' : '') + '">'
+        + '<div class="grow">' + esc(c.name)
+        + '<small>' + esc(c.entity_id) + ' — ' + esc(c.state)
+        + (blocked ? '（' + t('blockedDomain') + '）' : '') + '</small></div>'
+        + '<button class="vr-btn small" data-allow-add="' + esc(c.entity_id) + '"'
+        + (blocked ? ' disabled' : '') + '>' + t('add') + '</button></div>';
+    }).join('') + '</div>';
+  }
+  return h + '<p>' + t('adminNote') + '</p></div>';
+}
+
+var catalogFetching = false;
+function fetchCatalog() {
+  if (catalogFetching) return;
+  catalogFetching = true;
+  api('api/catalog').then(function (data) {
+    catalog = data.entities || [];
+    catalogFetching = false;
+    renderPanels();
+  }).catch(function () {
+    catalog = [];
+    catalogFetching = false;
+  });
+}
+
+function renderPanels() {
+  document.getElementById('vr-panels').innerHTML =
+    detailHTML() + paletteHTML() + adminHTML();
+  bindPanels();
+}
+function renderAll() {
+  renderBar();
+  renderRoom();
+  renderPanels();
+  document.getElementById('vr-note').textContent =
+    t('noteReal') + (D.me && D.me.fake_ha ? ' ' + t('demoBadge') : '');
+}
+
+/* ---------- イベント ---------- */
+function bindBar() {
+  document.querySelectorAll('#vr-bar [data-act]').forEach(function (el) {
+    el.addEventListener('click', function () {
+      var a = el.getAttribute('data-act');
+      if (a === 'mode-play') prefs.mode = 'play';
+      else if (a === 'mode-edit') prefs.mode = 'edit';
+      else if (a === 'night') prefs.night = !prefs.night;
+      else if (a === 'labels') prefs.showLabels = !prefs.showLabels;
+      else if (a === 'lang') prefs.lang = prefs.lang === 'ja' ? 'en' : 'ja';
+      else if (a === 'music') { toggleMusic(); renderBar(); return; }
+      savePrefs();
+      renderAll();
+    });
+  });
+}
+
+function bindObjects(room) {
+  room.querySelectorAll('[data-obj]').forEach(function (el) {
+    var eid = el.getAttribute('data-obj');
+    var obj = objectOf(eid);
+    var moved = false, sx = 0, sy = 0;
+    el.addEventListener('pointerdown', function (ev) {
+      if (prefs.mode !== 'edit' || !obj) return;
+      dragging = true; moved = false; sx = ev.clientX; sy = ev.clientY;
+      try { el.setPointerCapture(ev.pointerId); } catch (e) {}
+      ev.preventDefault();
+    });
+    el.addEventListener('pointermove', function (ev) {
+      if (!dragging || !obj) return;
+      if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) > 4) moved = true;
+      if (!moved) return;
+      var r = room.getBoundingClientRect();
+      var x = Math.min(94, Math.max(6, (ev.clientX - r.left) / r.width * 100));
+      var y = Math.min(92, Math.max(10, (ev.clientY - r.top) / r.height * 100));
+      obj.x = Math.round(x * 10) / 10;
+      obj.y = Math.round(y * 10) / 10;
+      el.style.left = x + '%';
+      el.style.top = y + '%';
+      el.style.width = (obj.scale * (0.8 + y / 100 * 0.5)) + '%';
+      el.style.zIndex = Math.round(y);
+    });
+    el.addEventListener('pointerup', function () {
+      if (!dragging) return;
+      dragging = false;
+      prefs.selected = eid;
+      savePrefs();
+      if (moved) saveObjects();
+      renderAll();
+    });
+    el.addEventListener('click', function () {
+      if (prefs.mode === 'edit') return;
+      prefs.selected = eid;
+      savePrefs();
+      renderRoom(); renderPanels();
+      primary(eid);
+    });
+  });
+}
+
+function defaultObject(eid) {
+  var ent = D.entities[eid];
+  var n = D.objects.length;
+  var scale = 16;
+  if (ent && ent.domain === 'cover') scale = 24;
+  else if (ent && ent.domain === 'media_player') scale = 21;
+  return {
+    entity_id: eid,
+    x: 18 + (n % 5) * 16,
+    y: Math.min(85, 32 + Math.floor(n / 5) * 20),
+    scale: scale, skin: n % SKINS.length, label: '', variant: ''
+  };
+}
+
+function bindPanels() {
+  var root = document.getElementById('vr-panels');
+  root.querySelectorAll('[data-act]').forEach(function (el) {
+    el.addEventListener('click', function () {
+      var a = el.getAttribute('data-act'), eid = prefs.selected;
+      var obj = eid && objectOf(eid), ent = eid && D.entities[eid];
+      if (a === 'toggle' || a === 'press') primary(eid);
+      else if (a === 'cover-open') doAction(eid, 'open');
+      else if (a === 'cover-close') doAction(eid, 'close');
+      else if (a === 'skin' && obj) {
+        obj.skin = (obj.skin + 1) % SKINS.length;
+        saveObjects(); renderRoom();
+      } else if (a === 'variant' && obj && ent) {
+        if (ent.domain === 'light')
+          obj.variant = obj.variant === 'moon' ? 'star' : 'moon';
+        else
+          obj.variant = obj.variant === 'sleep' ? 'candy' : 'sleep';
+        saveObjects(); renderRoom();
+      } else if (a === 'remove') {
+        D.objects = D.objects.filter(function (o) { return o.entity_id !== eid; });
+        prefs.selected = null; savePrefs();
+        saveObjects(); renderAll();
+      }
+    });
+  });
+  root.querySelectorAll('[data-add]').forEach(function (el) {
+    el.addEventListener('click', function () {
+      var eid = el.getAttribute('data-add');
+      D.objects.push(defaultObject(eid));
+      prefs.selected = eid; savePrefs();
+      saveObjects(); renderAll();
+    });
+  });
+  root.querySelectorAll('[data-allow-add]').forEach(function (el) {
+    el.addEventListener('click', function () {
+      var eid = el.getAttribute('data-allow-add');
+      var domain = eid.split('.')[0];
+      var entry = {
+        entity_id: eid,
+        mode: (domain === 'sensor' || domain === 'binary_sensor') ? 'read' : 'control',
+        confirm: domain === 'lock'
+      };
+      saveAllowlist(D.allowlist.concat([entry])).then(function () {
+        if (entryOf(eid) && !objectOf(eid)) {
+          D.objects.push(defaultObject(eid));
+          prefs.selected = eid; savePrefs();
+          saveObjects(); renderAll();
+        }
+      });
+    });
+  });
+  root.querySelectorAll('[data-allow-remove]').forEach(function (el) {
+    el.addEventListener('click', function () {
+      var eid = el.getAttribute('data-allow-remove');
+      saveAllowlist(D.allowlist.filter(function (e) { return e.entity_id !== eid; }));
+    });
+  });
+  root.querySelectorAll('[data-allow-mode]').forEach(function (el) {
+    el.addEventListener('click', function () {
+      var eid = el.getAttribute('data-allow-mode');
+      saveAllowlist(D.allowlist.map(function (e) {
+        return e.entity_id === eid
+          ? { entity_id: eid, mode: e.mode === 'control' ? 'read' : 'control', confirm: e.confirm }
+          : e;
+      }));
+    });
+  });
+  root.querySelectorAll('[data-allow-confirm]').forEach(function (el) {
+    el.addEventListener('click', function () {
+      var eid = el.getAttribute('data-allow-confirm');
+      saveAllowlist(D.allowlist.map(function (e) {
+        return e.entity_id === eid
+          ? { entity_id: eid, mode: e.mode, confirm: !e.confirm } : e;
+      }));
+    });
+  });
+  var search = root.querySelector('#vr-search');
+  if (search) {
+    search.addEventListener('input', function () {
+      catalogQuery = search.value;
+      var pos = search.selectionStart;
+      renderPanels();
+      var again = document.getElementById('vr-search');
+      if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (e) {} }
+    });
+  }
+  root.querySelectorAll('[data-range]').forEach(function (el) {
+    el.addEventListener('input', function () {
+      var k = el.getAttribute('data-range'), eid = prefs.selected;
+      var obj = eid && objectOf(eid), ent = eid && D.entities[eid];
+      var val = Number(el.value);
+      var out = el.parentNode.querySelector('[data-val]');
+      if (k === 'scale' && obj) {
+        obj.scale = val;
+        if (out) out.textContent = val;
+        saveObjects(); renderRoom();
+        return;
+      }
+      if (!ent) return;
+      var a = ent.attributes;
+      if (k === 'brightness') {
+        a.brightness = Math.round(val / 100 * 255);
+        ent.state = 'on';
+        if (out) out.textContent = val + '%';
+        debouncedAction(eid, 'set_brightness', { brightness: val });
+      } else if (k === 'open') {
+        a.current_position = val;
+        if (out) out.textContent = val + '%';
+        debouncedAction(eid, 'set_position', { position: val });
+      } else if (k === 'volume') {
+        a.volume_level = val / 100;
+        if (out) out.textContent = val;
+        debouncedAction(eid, 'set_volume', { volume: val });
+      } else if (k === 'percentage') {
+        a.percentage = val;
+        ent.state = val > 0 ? 'on' : 'off';
+        if (out) out.textContent = val + '%';
+        debouncedAction(eid, 'set_percentage', { percentage: val });
+      } else if (k === 'temperature') {
+        a.temperature = val;
+        if (out) out.textContent = val + '℃';
+        debouncedAction(eid, 'set_temperature', { temperature: val });
+      } else if (k === 'value') {
+        ent.state = String(val);
+        if (out) out.textContent = val;
+        debouncedAction(eid, 'set_value', { value: val });
+      }
+      renderRoom();
+    });
+  });
+  root.querySelectorAll('[data-select]').forEach(function (el) {
+    el.addEventListener('change', function () {
+      doAction(prefs.selected, 'select_option', { option: el.value });
+    });
+  });
+  var label = root.querySelector('[data-label]');
+  if (label) {
+    label.addEventListener('input', function () {
+      var obj = objectOf(prefs.selected);
+      if (!obj) return;
+      obj.label = label.value;
+      saveObjects(); renderRoom();
+    });
+  }
+}
+
+/* ---------- lofi レイヤー（種別ベース） ---------- */
+var AC = null, master = null, rainGain = null;
+var musicOn = false, musicTimer = null, musicStep = 0;
+var CHORDS = [[220, 261.63, 329.63, 392], [174.61, 220, 261.63, 329.63],
+              [261.63, 329.63, 392, 493.88], [196, 246.94, 293.66, 392]];
+var ROOTS = [110, 87.31, 130.81, 98];
+var PENTA = [440, 523.25, 587.33, 659.25, 783.99];
+var MEL = [0, -1, 2, -1, 3, 2, -1, 1];
+function note(freq, type, dur, vol, when, cutoff) {
+  var o = AC.createOscillator(), g = AC.createGain(), f = AC.createBiquadFilter();
+  o.type = type; o.frequency.value = freq;
+  f.type = 'lowpass'; f.frequency.value = cutoff || 2400;
+  g.gain.setValueAtTime(0, when);
+  g.gain.linearRampToValueAtTime(vol, when + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+  o.connect(f); f.connect(g); g.connect(master);
+  o.start(when); o.stop(when + dur + 0.05);
+}
+function hat(when, vol) {
+  var len = Math.floor(AC.sampleRate * 0.05);
+  var buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+  for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  var src = AC.createBufferSource(); src.buffer = buf;
+  var f = AC.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 6000;
+  var g = AC.createGain(); g.gain.value = vol;
+  src.connect(f); f.connect(g); g.connect(master); src.start(when);
+}
+function layerFlags() {
+  var flags = { chords: false, bass: false, melody: false, bell: false, rain: 0 };
+  Object.keys(D.entities).forEach(function (eid) {
+    var e = D.entities[eid], v = viewOf(e);
+    if (e.domain === 'light' && v.on) flags.chords = true;
+    if (e.domain === 'media_player' && v.playing) flags.bass = true;
+    if ((e.domain === 'switch' || e.domain === 'input_boolean') && v.on)
+      flags.melody = true;
+    if (e.domain === 'binary_sensor' && v.on) flags.bell = true;
+    if (e.domain === 'cover') flags.rain = Math.max(flags.rain, v.open / 100);
+  });
+  return flags;
+}
+function playStep() {
+  var bar = Math.floor(musicStep / 8) % 4, s = musicStep % 8;
+  var when = AC.currentTime + 0.03 + (s % 2 === 1 ? 0.055 : 0);
+  var flags = layerFlags();
+  if (flags.chords && s === 0)
+    CHORDS[bar].forEach(function (fr) { note(fr, 'triangle', 3.4, 0.05, when, 1400); });
+  if (flags.bass && (s === 0 || s === 3 || s === 6))
+    note(ROOTS[bar] * (s === 6 ? 1.5 : 1), 'sine', 0.55, 0.16, when, 500);
+  if (flags.melody) {
+    var m = MEL[(s + bar) % 8];
+    if (m >= 0) note(PENTA[m], 'square', 0.32, 0.028, when, 2200);
+  }
+  if (flags.bell && s === 4)
+    note(CHORDS[bar][2] * 2, 'sine', 1.6, 0.045, when, 3000);
+  if (s % 2 === 0) hat(when, 0.018);
+  if (rainGain)
+    rainGain.gain.setTargetAtTime(flags.rain * 0.05, AC.currentTime, 0.4);
+  musicStep++;
+}
+function toggleMusic() {
+  if (!AC) {
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    AC = new Ctx();
+    master = AC.createGain(); master.gain.value = 0.16;
+    master.connect(AC.destination);
+    var len = AC.sampleRate * 2;
+    var buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0), last = 0;
+    for (var i = 0; i < len; i++) {
+      var w = Math.random() * 2 - 1;
+      last = (last + 0.03 * w) / 1.03;
+      d[i] = last * 3.2;
+    }
+    var src = AC.createBufferSource(); src.buffer = buf; src.loop = true;
+    var f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 750;
+    rainGain = AC.createGain(); rainGain.gain.value = 0;
+    src.connect(f); f.connect(rainGain); rainGain.connect(master); src.start();
+  }
+  if (musicOn) {
+    musicOn = false; clearInterval(musicTimer); AC.suspend();
+  } else {
+    musicOn = true; AC.resume(); musicStep = 0; playStep();
+    musicTimer = setInterval(playStep, 60 / 72 / 2 * 1000);
+  }
+}
+
+/* ---------- 起動・ポーリング・視差 ---------- */
+function poll() {
+  api('api/space').then(function (space) {
+    adoptSpace(space, false);
+    var ae = document.activeElement;
+    var typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT'
+      || ae.tagName === 'TEXTAREA');
+    if (!dragging) renderRoom();
+    if (!typing && !dragging) { renderBar(); renderPanels(); }
+  }).catch(function () { /* 次回ポーリングで回復を試みる */ });
+}
+
+var roomEl = document.getElementById('vr-room');
+roomEl.addEventListener('pointermove', function (ev) {
+  if (prefs.mode !== 'play') return;
+  var r = roomEl.getBoundingClientRect();
+  roomEl.style.setProperty('--px', ((ev.clientX - r.left) / r.width - 0.5).toFixed(3));
+  roomEl.style.setProperty('--py', ((ev.clientY - r.top) / r.height - 0.5).toFixed(3));
+});
+roomEl.addEventListener('pointerleave', function () {
+  roomEl.style.setProperty('--px', 0);
+  roomEl.style.setProperty('--py', 0);
+});
+
+api('api/space').then(function (space) {
+  adoptSpace(space, false);
+  renderAll();
+  setInterval(poll, 2500);
+}).catch(function () {
+  document.getElementById('vr-panels').innerHTML =
+    '<div class="vr-panel"><p>' + t('loadError') + '</p></div>';
+});
+})();

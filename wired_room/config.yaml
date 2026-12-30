@@ -1,0 +1,32 @@
+name: "wired_room（仮想空間）"
+version: "0.1.0"
+slug: "wired_room"
+description: "HAエンティティをピクセルアートのオブジェクトとして置ける仮想空間のWebUI（lofi/cozy/cutecore/weirdcore）"
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: services
+boot: auto
+# Ingressパネルは8099（ホストには公開しない）。
+# panel_admin: false で一般ユーザーにもサイドバーに出る。
+# 空間で利用できるエンティティの境界（allowlist）は管理者だけが決め、
+# 空間の編集・閲覧・操作は一般ユーザーもできる（アプリ側で判定）。
+ingress: true
+ingress_port: 8099
+panel_admin: false
+panel_icon: "mdi:sofa"
+panel_title: "wired_room"
+# Supervisor経由でHAの状態読み取りとサービス呼び出しを行うため。
+# HAトークンはアドオンの外に出ない。
+homeassistant_api: true
+options:
+  # 管理者判定のフォールバック。通常は Ingress の
+  # X-Remote-User-Groups に system-admin が入ることで判定する。
+  # ここに HA ユーザーIDまたはユーザー名を入れると、その人も管理者扱い。
+  admin_users: []
+  log_level: "info"
+schema:
+  admin_users:
+    - str
+  log_level: list(debug|info|warning|error)
