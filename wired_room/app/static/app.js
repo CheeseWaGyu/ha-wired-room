@@ -98,6 +98,8 @@ var catalogError = '';
 var catalogQuery = '';
 var lastGlitch = null;
 var dragging = false;
+var pointerDown = false; // 押下中はポーリング再描画を止める（クリック消失防止）
+var dragState = null;
 var lastBarSig = '', lastRoomSig = '', lastPanelSig = '';
 var AS = null;
 try { AS = new URLSearchParams(location.search).get('as'); } catch (e) {}
@@ -731,41 +733,12 @@ function bindBar() {
 function bindObjects(room) {
   room.querySelectorAll('[data-obj]').forEach(function (el) {
     var eid = el.getAttribute('data-obj');
-    var obj = objectOf(eid);
-    var moved = false, sx = 0, sy = 0;
     el.addEventListener('pointerdown', function (ev) {
+      var obj = objectOf(eid);
       if (prefs.mode !== 'edit' || !obj) return;
-      dragging = true; moved = false; sx = ev.clientX; sy = ev.clientY;
-      try { el.setPointerCapture(ev.pointerId); } catch (e) {}
+      dragging = true;
+      dragState = { eid: eid, sx: ev.clientX, sy: ev.clientY, moved: false };
       ev.preventDefault();
-    });
-    el.addEventListener('pointermove', function (ev) {
-      if (!dragging || !obj) return;
-      if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) > 4) moved = true;
-      if (!moved) return;
-      var r = room.getBoundingClientRect();
-      var x = Math.min(94, Math.max(6, (ev.clientX - r.left) / r.width * 100));
-      var y = Math.min(92, Math.max(10, (ev.clientY - r.top) / r.height * 100));
-      obj.x = Math.round(x * 10) / 10;
-      obj.y = Math.round(y * 10) / 10;
-      el.style.left = x + '%';
-      el.style.top = y + '%';
-      el.style.width = (obj.scale * (0.8 + y / 100 * 0.5)) + '%';
-      el.style.zIndex = Math.round(y);
-    });
-    el.addEventListener('pointercancel', function () {
-      if (!dragging) return;
-      dragging = false;
-      if (moved) saveObjects();
-      renderAll();
-    });
-    el.addEventListener('pointerup', function () {
-      if (!dragging) return;
-      dragging = false;
-      prefs.selected = eid;
-      savePrefs();
-      if (moved) saveObjects();
-      renderAll();
     });
     el.addEventListener('click', function () {
       if (prefs.mode === 'edit') return;
@@ -776,6 +749,44 @@ function bindObjects(room) {
     });
   });
 }
+window.addEventListener('pointermove', function (ev) {
+  if (!dragging || !dragState) return;
+  var obj = objectOf(dragState.eid);
+  if (!obj) return;
+  if (Math.abs(ev.clientX - dragState.sx)
+      + Math.abs(ev.clientY - dragState.sy) > 4) dragState.moved = true;
+  if (!dragState.moved) return;
+  var room = document.getElementById('vr-room');
+  var r = room.getBoundingClientRect();
+  var x = Math.min(94, Math.max(6, (ev.clientX - r.left) / r.width * 100));
+  var y = Math.min(92, Math.max(10, (ev.clientY - r.top) / r.height * 100));
+  obj.x = Math.round(x * 10) / 10;
+  obj.y = Math.round(y * 10) / 10;
+  var el = room.querySelector('[data-obj="' + dragState.eid + '"]');
+  if (el) {
+    el.style.left = x + '%';
+    el.style.top = y + '%';
+    el.style.width = (obj.scale * (0.8 + y / 100 * 0.5)) + '%';
+    el.style.zIndex = Math.round(y);
+  }
+});
+function endDrag() {
+  if (!dragging || !dragState) return;
+  var moved = dragState.moved, eid = dragState.eid;
+  dragging = false; dragState = null;
+  prefs.selected = eid;
+  savePrefs();
+  if (moved) saveObjects();
+  renderAll();
+}
+window.addEventListener('pointerup', endDrag);
+window.addEventListener('pointercancel', endDrag);
+document.addEventListener('pointerdown', function () { pointerDown = true; }, true);
+['pointerup', 'pointercancel'].forEach(function (type) {
+  document.addEventListener(type, function () {
+    pointerDown = false;
+  }, true);
+});
 
 function defaultObject(eid) {
   var ent = D.entities[eid];
@@ -1120,10 +1131,10 @@ function poll() {
     var ae = document.activeElement;
     var typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT'
       || ae.tagName === 'TEXTAREA');
-    if (!dragging && roomSig() !== lastRoomSig) {
+    if (!dragging && !pointerDown && roomSig() !== lastRoomSig) {
       lastRoomSig = roomSig(); renderRoom();
     }
-    if (!typing && !dragging) {
+    if (!typing && !dragging && !pointerDown) {
       if (barSig() !== lastBarSig) { lastBarSig = barSig(); renderBar(); }
       if (panelSig() !== lastPanelSig) {
         lastPanelSig = panelSig(); renderPanels();
