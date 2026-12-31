@@ -72,6 +72,15 @@ try {
 function savePrefs() {
   try { localStorage.setItem('wired-room-prefs', JSON.stringify(prefs)); } catch (e) {}
 }
+var toastTimer = null;
+function showToast(msg) {
+  var el = document.getElementById('vr-toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { el.classList.remove('show'); }, 6000);
+}
 function applyUI() {
   var wrap = document.querySelector('.vr-wrap');
   if (wrap) wrap.classList.toggle('ui-hidden', !!prefs.uiHidden);
@@ -205,7 +214,7 @@ function doAction(eid, action, params, skipConfirm) {
     if (res.entity) D.entities[eid] = res.entity;
     renderRoom(); renderPanels();
   }).catch(function (err) {
-    window.alert(String(err.message || err));
+    showToast(String(err.message || err));
     refresh();
   });
 }
@@ -248,14 +257,14 @@ function saveObjects() {
       })
       .catch(function (err) {
         objectsDirty = false;
-        window.alert(String(err.message || err)); refresh();
+        showToast(String(err.message || err)); refresh();
       });
   }, 300);
 }
 function saveAllowlist(entries) {
   return api('api/allowlist', { method: 'PUT', body: { entries: entries } })
     .then(function (space) { adoptSpace(space, true); })
-    .catch(function (err) { window.alert(String(err.message || err)); refresh(); });
+    .catch(function (err) { showToast(String(err.message || err)); refresh(); });
 }
 function adoptSpace(space, render, forceObjects) {
   D.allowlist = space.allowlist || [];
@@ -528,7 +537,7 @@ function musicHTML() {
         ['kirakira', 'Sparkly'], ['off', 'Off']]],
        ['rhythm', 'Rhythm', [['hat', 'Hat'], ['swing', 'Swing'],
         ['rain', 'Rainy'], ['off', 'Off']]]];
-  var h = '<details class="vr-panel"' + (musicOn ? ' open' : '')
+  var h = '<details class="vr-panel" data-panel="music"' + (musicOn ? ' open' : '')
     + '><summary>lofi ' + (ja ? 'プリセットと要素' : 'presets & elements')
     + '</summary><div class="vr-row">'
     + presets.map(function (p) {
@@ -555,7 +564,7 @@ function paletteHTML() {
   var placed = {};
   D.objects.forEach(function (o) { placed[o.entity_id] = true; });
   var items = D.allowlist.filter(function (e) { return !placed[e.entity_id]; });
-  var h = '<details class="vr-panel"' + (prefs.mode === 'edit' ? ' open' : '')
+  var h = '<details class="vr-panel" data-panel="palette"' + (prefs.mode === 'edit' ? ' open' : '')
     + '><summary>' + t('palette') + '</summary>';
   if (!items.length) h += '<p>' + t('paletteEmpty') + '</p>';
   else h += '<div class="vr-row">' + items.map(function (e) {
@@ -571,7 +580,7 @@ function adminHTML() {
     return '<div class="vr-panel"><h4>' + t('adminLocked') + '</h4><p>'
       + t('adminLockedBody') + '</p></div>';
   }
-  var h = '<details class="vr-panel"' + (prefs.mode === 'edit' ? ' open' : '')
+  var h = '<details class="vr-panel" data-panel="admin"' + (prefs.mode === 'edit' ? ' open' : '')
     + '><summary>' + t('adminTitle') + '</summary>';
   h += '<h4 style="margin-top:8px">' + t('allowList') + '</h4>';
   if (!D.allowlist.length) h += '<p>' + t('paletteEmpty') + '</p>';
@@ -679,8 +688,17 @@ function fetchCatalog() {
 }
 
 function renderPanels() {
-  document.getElementById('vr-panels').innerHTML =
+  var root = document.getElementById('vr-panels');
+  var openState = {};
+  root.querySelectorAll('details[data-panel]').forEach(function (el) {
+    openState[el.getAttribute('data-panel')] = el.open;
+  });
+  root.innerHTML =
     detailHTML() + musicHTML() + paletteHTML() + adminHTML();
+  root.querySelectorAll('details[data-panel]').forEach(function (el) {
+    var key = el.getAttribute('data-panel');
+    if (key in openState) el.open = openState[key];
+  });
   bindPanels();
 }
 function renderAll() {

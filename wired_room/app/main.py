@@ -225,6 +225,7 @@ def make_handler(app):
                     app.store.set_objects(objects)
                     return self._send_json(200, app.space_payload(user))
             except policy.PolicyError as e:
+                log.warning("PUT %s rejected: %s", path, e.message)
                 return self._error(e.status, e.message)
             self._error(404, "not found")
 
