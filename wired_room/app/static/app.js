@@ -47,7 +47,10 @@ var EXTRA = {
 
 var prefs = { mode: 'play', night: true, showLabels: true, lang: 'ja',
   selected: null, uiHidden: false, theme: 'dusk',
-  music: { chords: 'yuttari', bass: 'root', melody: 'sparse', rhythm: 'hat' } };
+  music: { chords: 'yuttari', bass: 'root', melody: 'sparse', rhythm: 'hat' },
+  muse: { x: 56, y: 88 } };
+var museBubble = '';
+var museBlink = false;
 var MUSIC_PRESETS = {
   dusk: { theme: 'dusk', night: false,
     music: { chords: 'yuttari', bass: 'root', melody: 'sparse', rhythm: 'hat' } },
@@ -62,7 +65,10 @@ try {
   var saved = JSON.parse(localStorage.getItem('wired-room-prefs') || 'null');
   if (saved) Object.keys(prefs).forEach(function (k) {
     if (saved[k] === undefined) return;
-    if (k === 'music' && saved.music) {
+    if (k === 'muse' && saved.muse) {
+      if (typeof saved.muse.x === 'number') prefs.muse.x = saved.muse.x;
+      if (typeof saved.muse.y === 'number') prefs.muse.y = saved.muse.y;
+    } else if (k === 'music' && saved.music) {
       Object.keys(prefs.music).forEach(function (m) {
         if (saved.music[m] !== undefined) prefs.music[m] = saved.music[m];
       });
@@ -323,6 +329,88 @@ var SCENE =
   + '<div class="dc dc-plant pl"></div><div class="dc dc-plant pr"></div>'
   + '<div class="dc dc-books"></div><div class="dc dc-cable"></div><div class="dc dc-snack"></div>';
 
+function drawMuse(cv) {
+  var ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, 36, 36);
+  function px(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); }
+  // もちっとした体（フェルト調クリーム色）
+  px(9, 6, 18, 3, '#f6ead8'); px(6, 9, 24, 16, '#f6ead8');
+  px(8, 25, 20, 4, '#f6ead8'); px(11, 29, 14, 2, '#ecdcc4');
+  px(6, 9, 3, 16, '#ecdcc4'); px(27, 9, 3, 16, '#e2cdb0');
+  // 耳
+  px(8, 3, 5, 5, '#f6ead8'); px(23, 3, 5, 5, '#f6ead8');
+  px(9, 4, 3, 3, '#e8a7bd'); px(24, 4, 3, 3, '#e8a7bd');
+  // 目・ほっぺ・口
+  if (museBlink) { px(12, 16, 4, 1, '#4a3a52'); px(21, 16, 4, 1, '#4a3a52'); }
+  else { px(13, 14, 3, 4, '#4a3a52'); px(21, 14, 3, 4, '#4a3a52');
+         px(14, 14, 1, 1, '#fffaf8'); px(22, 14, 1, 1, '#fffaf8'); }
+  px(9, 19, 4, 2, '#f2b8c6'); px(24, 19, 4, 2, '#f2b8c6');
+  px(17, 19, 3, 1, '#8a5a6e'); px(18, 20, 1, 1, '#8a5a6e');
+  // 足
+  px(11, 31, 5, 2, '#e2cdb0'); px(21, 31, 5, 2, '#e2cdb0');
+  // 星の飾り
+  px(26, 7, 2, 2, '#f2c94c'); px(27, 6, 1, 4, '#f2c94c'); px(25, 8, 4, 1, '#f2c94c');
+}
+function museLine() {
+  var ja = prefs.lang === 'ja';
+  var onCount = 0, coverOpen = null;
+  D.objects.forEach(function (o) {
+    var e = D.entities[o.entity_id];
+    if (!e) return;
+    var v = viewOf(e);
+    if (v.on && e.domain !== 'sensor') onCount++;
+    if (e.domain === 'cover') coverOpen = v.open;
+  });
+  var lines = ja ? [
+    'ここ、落ち着くね。',
+    '猫は窓の外を見てるよ。',
+    'lofi、いい感じ。',
+    prefs.night ? '夜の部屋って静かだね。' : '昼の光も悪くないね。'
+  ] : [
+    'Cozy in here.',
+    'The cat is watching outside.',
+    'This lofi feels right.',
+    prefs.night ? 'Quiet night room.' : 'Nice daylight.'
+  ];
+  if (onCount > 0) lines.push(ja
+    ? 'いま ' + onCount + ' 個ついてるよ。'
+    : onCount + ' thing(s) on right now.');
+  if (coverOpen !== null) lines.push(ja
+    ? (coverOpen > 50 ? 'カーテン、開いてるね。' : 'カーテン、閉まってるね。')
+    : (coverOpen > 50 ? 'Curtain is open.' : 'Curtain is closed.'));
+  if (musicOn) lines.push(ja ? '音楽に合わせて揺れたい気分。'
+                             : 'I could sway to this.');
+  return lines[Math.floor(Math.random() * lines.length)];
+}
+function museHTML() {
+  return '<div class="vr-muse" id="vr-muse" style="left:' + prefs.muse.x
+    + '%;top:' + prefs.muse.y + '%">'
+    + (museBubble ? '<div class="vr-muse-bubble">' + esc(museBubble)
+      + '</div>' : '')
+    + '<canvas width="36" height="36" id="vr-muse-canvas"></canvas></div>';
+}
+function bindMuse(room) {
+  var el = room.querySelector('#vr-muse');
+  if (!el) return;
+  var cv = el.querySelector('canvas');
+  if (cv) drawMuse(cv);
+  el.addEventListener('pointerdown', function (ev) {
+    if (prefs.mode !== 'edit') return;
+    dragging = true;
+    dragState = { eid: '__muse__', sx: ev.clientX, sy: ev.clientY,
+                  moved: false };
+    ev.preventDefault();
+  });
+  el.addEventListener('click', function () {
+    if (prefs.mode === 'edit') return;
+    museBubble = museLine();
+    renderRoom();
+    setTimeout(function () {
+      if (museBubble) { museBubble = ''; renderRoom(); }
+    }, 4200);
+  });
+}
+
 function renderRoom() {
   var room = document.getElementById('vr-room');
   room.className = 'vr-room ' + (prefs.mode === 'play' ? 'play' : 'edit')
@@ -388,6 +476,7 @@ function renderRoom() {
     html += '<div class="vr-empty">'
       + t(D.me && D.me.is_admin ? 'emptyAdmin' : 'emptyUser') + '</div>';
   }
+  html += museHTML();
   html += '<div class="vr-dither"></div><div class="vr-vignette"></div>'
     + '<div class="vr-scan"></div><div class="vr-grain"></div>';
   room.innerHTML = html;
@@ -397,6 +486,7 @@ function renderRoom() {
     if (o && e) window.WiredArt.drawObj(cv, kindOf(e, o), viewOf(e), o.skin, prefs.night);
   });
   bindObjects(room);
+  bindMuse(room);
 }
 
 function detailHTML() {
@@ -751,6 +841,21 @@ function bindObjects(room) {
 }
 window.addEventListener('pointermove', function (ev) {
   if (!dragging || !dragState) return;
+  if (dragState.eid === '__muse__') {
+    if (Math.abs(ev.clientX - dragState.sx)
+        + Math.abs(ev.clientY - dragState.sy) > 4) dragState.moved = true;
+    if (!dragState.moved) return;
+    var rm = document.getElementById('vr-room');
+    var rr = rm.getBoundingClientRect();
+    prefs.muse.x = Math.round(Math.min(94, Math.max(6,
+      (ev.clientX - rr.left) / rr.width * 100)) * 10) / 10;
+    prefs.muse.y = Math.round(Math.min(98, Math.max(20,
+      (ev.clientY - rr.top) / rr.height * 100)) * 10) / 10;
+    var mel = rm.querySelector('#vr-muse');
+    if (mel) { mel.style.left = prefs.muse.x + '%';
+               mel.style.top = prefs.muse.y + '%'; }
+    return;
+  }
   var obj = objectOf(dragState.eid);
   if (!obj) return;
   if (Math.abs(ev.clientX - dragState.sx)
@@ -774,6 +879,7 @@ function endDrag() {
   if (!dragging || !dragState) return;
   var moved = dragState.moved, eid = dragState.eid;
   dragging = false; dragState = null;
+  if (eid === '__muse__') { savePrefs(); renderRoom(); return; }
   prefs.selected = eid;
   savePrefs();
   if (moved) saveObjects();
@@ -1149,6 +1255,17 @@ document.getElementById('vr-show-ui').addEventListener('click', function () {
   prefs.uiHidden = false; savePrefs(); applyUI();
 });
 applyUI();
+setInterval(function () {
+  if (dragging || pointerDown) return;
+  museBlink = true;
+  var cv = document.getElementById('vr-muse-canvas');
+  if (cv) drawMuse(cv);
+  setTimeout(function () {
+    museBlink = false;
+    var cv2 = document.getElementById('vr-muse-canvas');
+    if (cv2) drawMuse(cv2);
+  }, 160);
+}, 3400);
 api('api/space').then(function (space) {
   adoptSpace(space, false);
   renderAll();
